@@ -74,7 +74,6 @@ public class WhereToGetCommand implements CommandExecutor {
         map.put("DECAY", PotionEffectType.getByName("WITHER"));
         map.put("DULLNESS", PotionEffectType.getByName("SLOW_DIGGING"));
 
-        // TURTLEMASTER removed for explicit handling below
         return map;
     }
 
@@ -105,6 +104,10 @@ public class WhereToGetCommand implements CommandExecutor {
                 return new String[] { "lore:playtime" };
             case "mapart":
                 return new String[]{"lore:copyright"};
+            case "bottleoenchanting":
+                return new String[] { "experience_bottle" };
+            case "custom_tag":
+                return new String[]{"lore:ticket"};
             default:
                 return args;
         }
@@ -270,7 +273,6 @@ public class WhereToGetCommand implements CommandExecutor {
                     continue;
                 }
 
-                // --- FIX: Check for aliases (BOOK_AND_QUILL -> WRITABLE_BOOK) ---
                 String potentialMatName = singleItem.toUpperCase(Locale.ROOT);
                 if (potentialMatName.equals("BOOK_AND_QUILL") || potentialMatName.equals("BOOKANDQUILL")) {
                     potentialMatName = "WRITABLE_BOOK";

@@ -65,13 +65,27 @@ public class FoundShopsMenu extends PaginatedMenu {
     private BukkitTask loadingTask;
     private int currentRenderId = 0;
 
+    // Seed for 10-minute stable randomizer
+    private final int playerRandomSeed;
+
     public FoundShopsMenu(PlayerMenuUtility playerMenuUtility, List<FoundShopItemModel> searchResult, boolean isBuying) {
         super(playerMenuUtility, searchResult);
         configProvider = FindItemAddOn.getConfigProvider();
         this.isBuying = isBuying;
 
-        List<FoundShopItemModel> list =
-                super.playerMenuUtility.getPlayerShopSearchResult();
+        // Create a unique seed for this player that changes exactly every 10 minutes
+        long window10Min = System.currentTimeMillis() / TimeUnit.MINUTES.toMillis(10);
+        this.playerRandomSeed = Objects.hash(playerMenuUtility.getOwner().getUniqueId(), window10Min);
+
+        List<FoundShopItemModel> list = super.playerMenuUtility.getPlayerShopSearchResult();
+        if (list != null && !list.isEmpty()) {
+            // 1. Sort using our stable 10-minute randomizer instead of Collections.shuffle()
+            list.sort((s1, s2) -> {
+                int w1 = getStableRandomWeight(s1, this.playerRandomSeed);
+                int w2 = getStableRandomWeight(s2, this.playerRandomSeed);
+                return Integer.compare(w1, w2);
+            });
+        }
 
         if (list != null && !list.isEmpty() && !isBuying) {
             // Java's stable sort preserves the randomized order
@@ -87,6 +101,30 @@ public class FoundShopsMenu extends PaginatedMenu {
 
     public FoundShopsMenu(PlayerMenuUtility playerMenuUtility, List<FoundShopItemModel> searchResult) {
         this(playerMenuUtility, searchResult, false);
+    }
+
+    // Mathematical zero-memory stable randomizer
+    private int getStableRandomWeight(FoundShopItemModel shop, int seed) {
+        Location loc = shop.getShopLocation();
+        if (loc == null) return 0;
+
+        int hash = seed;
+        hash = 31 * hash + loc.getBlockX();
+        hash = 31 * hash + loc.getBlockY();
+        hash = 31 * hash + loc.getBlockZ();
+        if (loc.getWorld() != null) {
+            hash = 31 * hash + loc.getWorld().getName().hashCode();
+        }
+
+        // Tie break identical double-chest items
+        hash = 31 * hash + Double.hashCode(shop.getShopPrice());
+        if (shop.getItem() != null) {
+            hash = 31 * hash + shop.getItem().getType().hashCode();
+        }
+
+        // Bitwise scramble to ensure fully shuffled distribution
+        hash ^= (hash >>> 20) ^ (hash >>> 12);
+        return hash ^ (hash >>> 7) ^ (hash >>> 4);
     }
 
     @Override
@@ -341,10 +379,14 @@ public class FoundShopsMenu extends PaginatedMenu {
                     // 2. If selling (/wts), sort by highest price.
                     // If buying (/wtb), return 0 to preserve the random shuffle
                     if (!isBuying) {
-                        return Double.compare(s2.getShopPrice(), s1.getShopPrice());
+                        int priceComp = Double.compare(s2.getShopPrice(), s1.getShopPrice());
+                        if (priceComp != 0) return priceComp;
                     }
 
-                    return 0;
+                    // 3. Fallback to our stable 10-minute randomizer
+                    int w1 = getStableRandomWeight(s1, playerRandomSeed);
+                    int w2 = getStableRandomWeight(s2, playerRandomSeed);
+                    return Integer.compare(w1, w2);
                 });
 
                 hasBeenSorted = true;

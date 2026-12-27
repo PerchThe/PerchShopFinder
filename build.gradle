@@ -69,8 +69,7 @@ dependencies {
 
     // THIS is the file causing the conflict if the API block above is active.
     // Now that the block above is removed, Gradle will correctly use this file.
-    // compileOnly files('lib/QuickShop-Hikari-6.2.0.11-RELEASE-CANDIDATE-2.jar')
-    compileOnly files('lib/QuickShop-Hikari-6.3.0.0-SNAPSHOT-11.jar')
+    compileOnly files('lib/QuickShop-Hikari-6.3.0.4.jar')
 
     implementation "com.github.KodySimpson:SimpAPI:4.6.1"
     compileOnly "net.kyori:adventure-api:4.16.0"

@@ -54,7 +54,7 @@ public class ShopSearchTabCompleter implements TabCompleter {
             "INFESTED_CRACKED_STONE_BRICKS", "INFESTED_CHISELED_STONE_BRICKS", "INFESTED_DEEPSLATE",
             "NETHER_PORTAL", "END_PORTAL", "END_PORTAL_FRAME", "WATER_CAULDRON", "LAVA_CAULDRON",
             "POWDER_SNOW_CAULDRON", "BIG_DRIPLEAF_STEM", "KELP_PLANT", "CAVE_VINES", "CAVE_VINES_PLANT",
-            "TWISTING_VINES_PLANT", "WEEPING_VINES_PLANT"
+            "TWISTING_VINES_PLANT", "WEEPING_VINES_PLANT", "POWDER_SNOW"
     );
 
     private static final Map<String, String> FRIENDLY_POTION_EFFECT_NAMES = buildFriendlyPotionEffectNameMap();
@@ -220,6 +220,7 @@ public class ShopSearchTabCompleter implements TabCompleter {
         if ("banner".startsWith(toComplete)) completions.add("banner");
         if ("mob_egg".startsWith(toComplete)) completions.add("mob_egg");
         if ("bottle_o'_enchanting".startsWith(toComplete)) completions.add("BOTTLE_O'_ENCHANTING");
+        if ("custom_tag".startsWith(toComplete)) completions.add("custom_tag");
 
         // Aliases for Writable Book
         if ("book_and_quill".startsWith(toComplete)) completions.add("book_and_quill");
