@@ -1,11 +1,15 @@
 package me.perch.shopfinder.utils;
 
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
@@ -13,22 +17,27 @@ import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
 import org.bukkit.entity.Shulker;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ShopHighlighter implements Listener {
 
@@ -40,8 +49,21 @@ public class ShopHighlighter implements Listener {
     // Map Chunk Key -> Set of Display UUIDs for O(1) chunk unloading cleanup
     private static final Map<Long, Set<UUID>> chunkHighlightMap = new HashMap<>();
 
+    // Active per-player guidance task (1 active guide per player)
+    private static final Map<UUID, BukkitTask> activeGuides = new ConcurrentHashMap<>();
+
     private static Plugin pluginInstance;
     private static NamespacedKey namespacedKey;
+
+    private static final List<Color> RAINBOW_COLORS = List.of(
+            Color.fromRGB(0xFF5555),
+            Color.fromRGB(0xFFAA00),
+            Color.fromRGB(0xFFFF55),
+            Color.fromRGB(0x55FF55),
+            Color.fromRGB(0x55FFFF),
+            Color.fromRGB(0x5555FF),
+            Color.fromRGB(0xFF55FF)
+    );
 
     private static final Map<String, Color> COLOUR_RGB = Map.ofEntries(
             Map.entry("BLACK", Color.fromRGB(0x000000)),
@@ -81,6 +103,13 @@ public class ShopHighlighter implements Listener {
         }
     }
 
+    public static void highlightAndGuide(Player player, Location location, int durationTicks, Plugin plugin, String colour) {
+        highlightShop(location, durationTicks, plugin, colour);
+        if (player != null && location != null) {
+            guidePlayerToShop(player, location, durationTicks, plugin, colour);
+        }
+    }
+
     public static void highlightShop(Location location, int durationTicks, Plugin plugin, String colour) {
         new BukkitRunnable() {
             @Override
@@ -95,6 +124,123 @@ public class ShopHighlighter implements Listener {
 
     public static void highlightShop(Location location, int durationTicks, Plugin plugin) {
         highlightShop(location, durationTicks, plugin, "YELLOW");
+    }
+
+    /**
+     * Guides a single player toward the highlighted shop with:
+     * - Live actionbar 8-way directional arrow + distance + vertical hint
+     * - Per-player colored glowing particle trail leading from the player to the shop
+     * Automatically ends when the player arrives within 3.5 blocks, switches worlds, or time runs out.
+     */
+    public static void guidePlayerToShop(Player player, Location shopLocation, int durationTicks, Plugin plugin, String colour) {
+        if (player == null || shopLocation == null || shopLocation.getWorld() == null) return;
+
+        UUID uuid = player.getUniqueId();
+        cancelGuide(uuid);
+
+        Location target = shopLocation.getBlock().getLocation().add(0.5, 0.5, 0.5);
+        boolean isRainbow = "RAINBOW".equalsIgnoreCase(colour);
+        Color fixedColor = getGlowColor(colour);
+
+        BukkitTask task = new BukkitRunnable() {
+            private int elapsedTicks = 0;
+            private int colorIdx = 0;
+
+            @Override
+            public void run() {
+                Player p = Bukkit.getPlayer(uuid);
+                if (p == null || !p.isOnline() || elapsedTicks >= durationTicks) {
+                    cancelGuide(uuid);
+                    return;
+                }
+
+                Location pLoc = p.getLocation();
+                if (pLoc.getWorld() == null || !pLoc.getWorld().equals(target.getWorld())) {
+                    cancelGuide(uuid);
+                    return;
+                }
+
+                double dist = pLoc.distance(target);
+                if (dist <= 3.5) {
+                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                            TextComponent.fromLegacyText("§a✔ §fYou arrived at the shop!"));
+                    p.playSound(pLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
+                    cancelGuide(uuid);
+                    return;
+                }
+
+                // 1. Live Action Bar directional arrow + distance + vertical hint
+                String arrow = computeDirectionArrow(pLoc, target);
+                int blocksAway = (int) Math.round(dist);
+                int dy = (int) Math.round(target.getY() - pLoc.getY());
+                String vertHint = "";
+                if (dy >= 3) {
+                    vertHint = " §7(§a▲ " + dy + " up§7)";
+                } else if (dy <= -3) {
+                    vertHint = " §7(§e▼ " + Math.abs(dy) + " down§7)";
+                }
+
+                p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                        TextComponent.fromLegacyText("§aShop §8» §f" + arrow + " §a" + blocksAway + "m" + vertHint));
+
+                // 2. Per-player glowing particle trail + shop beacon pulse every 10 ticks
+                if (elapsedTicks % 10 == 0) {
+                    Color c = isRainbow ? RAINBOW_COLORS.get(colorIdx++ % RAINBOW_COLORS.size()) : fixedColor;
+                    Particle.DustOptions dust = new Particle.DustOptions(c, 1.35f);
+
+                    Location eyeStart = p.getEyeLocation().clone().subtract(0, 0.35, 0);
+                    Vector dir = target.toVector().subtract(eyeStart.toVector());
+                    double len = dir.length();
+                    if (len > 1.5) {
+                        Vector step = dir.clone().normalize();
+                        double maxTrail = Math.min(len - 0.5, 12.0);
+                        for (double d = 2.0; d <= maxTrail; d += 1.5) {
+                            Location pt = eyeStart.clone().add(step.clone().multiply(d));
+                            p.spawnParticle(Particle.DUST, pt, 2, 0.08, 0.08, 0.08, 0, dust);
+                        }
+                    }
+
+                    // Vertical beacon column above the shop so it's unmistakable across a room
+                    if (dist <= 64.0) {
+                        for (double y = 0.6; y <= 3.0; y += 0.6) {
+                            p.spawnParticle(Particle.DUST, target.clone().add(0, y, 0), 2, 0.15, 0.05, 0.15, 0, dust);
+                        }
+                    }
+                }
+
+                elapsedTicks += 5;
+            }
+        }.runTaskTimer(plugin, 2L, 5L);
+
+        activeGuides.put(uuid, task);
+    }
+
+    public static void cancelGuide(UUID uuid) {
+        BukkitTask prev = activeGuides.remove(uuid);
+        if (prev != null && !prev.isCancelled()) {
+            prev.cancel();
+        }
+    }
+
+    private static String computeDirectionArrow(Location from, Location to) {
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        if (dx * dx + dz * dz < 1.0) {
+            return (to.getY() >= from.getY()) ? "▲" : "▼";
+        }
+        // Bukkit yaw: 0 = +Z (south), 90 = -X (west), 180 = -Z (north), 270 = +X (east)
+        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double rel = (targetYaw - from.getYaw()) % 360.0;
+        if (rel < 0) rel += 360.0;
+
+        if (rel < 22.5 || rel >= 337.5) return "⬆";
+        if (rel < 67.5) return "↗";
+        if (rel < 112.5) return "➡";
+        if (rel < 157.5) return "↘";
+        if (rel < 202.5) return "⬇";
+        if (rel < 247.5) return "↙";
+        if (rel < 292.5) return "⬅";
+        return "↖";
     }
 
     private static Set<Location> getChestLocations(Location location) {
@@ -120,6 +266,14 @@ public class ShopHighlighter implements Listener {
         return locations;
     }
 
+    private static boolean isChestLike(Material mat) {
+        String name = mat.name();
+        return mat == Material.CHEST
+                || mat == Material.TRAPPED_CHEST
+                || mat == Material.ENDER_CHEST
+                || name.contains("COPPER_CHEST");
+    }
+
     private static void spawnHighlight(Location blockLocation, int durationTicks, String colour) {
         if (blockLocation.getWorld() == null) return;
 
@@ -132,20 +286,26 @@ public class ShopHighlighter implements Listener {
                 .forEach(Entity::remove);
 
         boolean isRainbow = "RAINBOW".equalsIgnoreCase(colour);
-        Color initialColor = isRainbow ? COLOUR_RGB.get("RED") : getGlowColor(colour);
+        Color initialColor = isRainbow ? RAINBOW_COLORS.get(0) : getGlowColor(colour);
 
-        // Spawn slightly larger transparent GLASS BlockDisplay so its glowing outline wraps the shop
-        // cleanly from up to 256 blocks away without obscuring the container or blocking clicks.
-        Location spawnLoc = blockLocation.clone();
+        // Use a SOLID opaque WHITE_CONCRETE BlockDisplay tucked just inside the container:
+        // - Completely hidden inside the barrel/chest when viewed up close (no visual clutter on signs/textures!)
+        // - Because it's solid opaque, Minecraft's glow shader renders a BOLD, BRIGHT, FULL-BLOCK silhouette
+        //   visible through EVERY wall from up to 256 blocks away (viewRange = 4.0)!
+        Material blockType = blockLocation.getBlock().getType();
+        float scale = isChestLike(blockType) ? 0.86f : 0.996f;
+        float offset = (1.0f - scale) / 2.0f;
+
+        Location spawnLoc = blockLocation.getBlock().getLocation();
         spawnLoc.setYaw(0f);
         spawnLoc.setPitch(0f);
 
         BlockDisplay display = blockLocation.getWorld().spawn(spawnLoc, BlockDisplay.class, d -> {
-            d.setBlock(Material.GLASS.createBlockData());
+            d.setBlock(Material.WHITE_CONCRETE.createBlockData());
             d.setTransformation(new Transformation(
-                    new Vector3f(-0.002f, -0.002f, -0.002f),
+                    new Vector3f(offset, offset, offset),
                     new AxisAngle4f(),
-                    new Vector3f(1.004f, 1.004f, 1.004f),
+                    new Vector3f(scale, scale, scale),
                     new AxisAngle4f()
             ));
             d.setGlowing(true);
@@ -172,15 +332,6 @@ public class ShopHighlighter implements Listener {
     }
 
     private static void handleRainbow(BlockDisplay display, int duration, long chunkKey) {
-        List<Color> rainbowColors = List.of(
-                COLOUR_RGB.get("RED"),
-                COLOUR_RGB.get("GOLD"),
-                COLOUR_RGB.get("YELLOW"),
-                COLOUR_RGB.get("GREEN"),
-                COLOUR_RGB.get("AQUA"),
-                COLOUR_RGB.get("BLUE"),
-                COLOUR_RGB.get("LIGHT_PURPLE")
-        );
         final int[] index = {0};
 
         BukkitRunnable rainbowTask = new BukkitRunnable() {
@@ -190,8 +341,8 @@ public class ShopHighlighter implements Listener {
                     this.cancel();
                     return;
                 }
-                display.setGlowColorOverride(rainbowColors.get(index[0]));
-                index[0] = (index[0] + 1) % rainbowColors.size();
+                display.setGlowColorOverride(RAINBOW_COLORS.get(index[0]));
+                index[0] = (index[0] + 1) % RAINBOW_COLORS.size();
             }
         };
         rainbowTask.runTaskTimer(pluginInstance, 0, 10);
@@ -221,6 +372,11 @@ public class ShopHighlighter implements Listener {
 
     private static long getChunkKey(Chunk chunk) {
         return (long) chunk.getX() << 32 | (chunk.getZ() & 0xFFFFFFFFL);
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        cancelGuide(event.getPlayer().getUniqueId());
     }
 
     @EventHandler

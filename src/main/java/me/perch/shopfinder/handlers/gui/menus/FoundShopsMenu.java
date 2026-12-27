@@ -224,7 +224,7 @@ public class FoundShopsMenu extends PaginatedMenu {
             handleDirectShopTeleport(player, directShopLocation);
             if (!shouldApplyTeleportDelay(player) && directShopLocation != null) {
                 String colour = HighlightColourManager.getColour(player.getUniqueId());
-                ShopHighlighter.highlightShop(directShopLocation, 600, FindItemAddOn.getInstance(), colour);
+                ShopHighlighter.highlightAndGuide(player, directShopLocation, 600, FindItemAddOn.getInstance(), colour);
             }
         } else if (configProvider.TP_PLAYER_TO_NEAREST_WARP) {
             String nearestWarp = null;
@@ -238,7 +238,7 @@ public class FoundShopsMenu extends PaginatedMenu {
                 String colour = HighlightColourManager.getColour(player.getUniqueId());
                 Bukkit.getScheduler().runTaskLater(
                         FindItemAddOn.getInstance(),
-                        () -> ShopHighlighter.highlightShop(warpShopLocation, 600, FindItemAddOn.getInstance(), colour),
+                        () -> ShopHighlighter.highlightAndGuide(player, warpShopLocation, 600, FindItemAddOn.getInstance(), colour),
                         30L
                 );
             }
@@ -268,7 +268,7 @@ public class FoundShopsMenu extends PaginatedMenu {
             Bukkit.getScheduler().scheduleSyncDelayedTask(FindItemAddOn.getInstance(), () -> {
                 PaperLib.teleportAsync(player, locToTeleport, PlayerTeleportEvent.TeleportCause.PLUGIN);
                 String colour = HighlightColourManager.getColour(player.getUniqueId());
-                ShopHighlighter.highlightShop(shopLocation, 600, FindItemAddOn.getInstance(), colour);
+                ShopHighlighter.highlightAndGuide(player, shopLocation, 600, FindItemAddOn.getInstance(), colour);
             }, delay * 20);
         } else {
             PaperLib.teleportAsync(player, locToTeleport, PlayerTeleportEvent.TeleportCause.PLUGIN);
