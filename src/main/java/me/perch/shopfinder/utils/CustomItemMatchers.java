@@ -272,8 +272,33 @@ public final class CustomItemMatchers {
             PotionEffectType effect,
             boolean turtleMaster
     ) {
-        if (item == null
-                || !POTION_MATERIALS.contains(item.getType())
+        if (item == null) {
+            return false;
+        }
+
+        if (isShulkerBox(item)) {
+            if (!item.hasItemMeta()
+                    || !(item.getItemMeta() instanceof BlockStateMeta blockStateMeta)
+                    || !blockStateMeta.hasBlockState()
+                    || !(blockStateMeta.getBlockState() instanceof ShulkerBox shulkerBox)) {
+                return false;
+            }
+            ItemStack[] contents = shulkerBox.getSnapshotInventory().getStorageContents();
+            if (contents.length != 27) {
+                return false;
+            }
+            for (ItemStack content : contents) {
+                if (content == null || content.getType() == Material.AIR) {
+                    return false;
+                }
+                if (!hasPotionEffect(content, effect, turtleMaster)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        if (!POTION_MATERIALS.contains(item.getType())
                 || !item.hasItemMeta()) {
             return false;
         }
@@ -328,5 +353,24 @@ public final class CustomItemMatchers {
 
         return !item.hasItemMeta()
                 || !item.getItemMeta().hasDisplayName();
+    }
+
+    public static boolean isFullShulkerOfUnnamedMaterial(
+            ItemStack item,
+            Material expectedMaterial
+    ) {
+        if (!isFullShulkerOfMaterial(item, expectedMaterial)) {
+            return false;
+        }
+        if (!(item.getItemMeta() instanceof BlockStateMeta blockStateMeta)
+                || !(blockStateMeta.getBlockState() instanceof ShulkerBox shulkerBox)) {
+            return false;
+        }
+        for (ItemStack content : shulkerBox.getSnapshotInventory().getStorageContents()) {
+            if (!isUnnamedMaterial(content, expectedMaterial)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

@@ -413,6 +413,11 @@ public class WhereToSellCommand implements CommandExecutor {
                                                 .isUnnamedMaterial(
                                                         item,
                                                         mat
+                                                )
+                                                || CustomItemMatchers
+                                                .isFullShulkerOfUnnamedMaterial(
+                                                        item,
+                                                        mat
                                                 ),
                                         !isSelling,
                                         player
