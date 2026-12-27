@@ -47,8 +47,12 @@ public class QSHikariAPIHandler implements QSApi<QuickShop, Shop> {
     private final QuickShopAPI api;
     private final String pluginVersion;
     private final ConcurrentMap<Long, CachedShop> shopCache;
+    private static final long STOCK_TTL_MILLIS = 45_000L;
+    private final ConcurrentMap<Long, StockEntry> stockTtlCache = new ConcurrentHashMap<>();
     private final int SHOP_CACHE_TIMEOUT_SECONDS = 5 * 60;
     private final boolean isQSHikariShopCacheImplemented;
+
+    private record StockEntry(int stock, int space, long fetchedAt) {}
 
     public QSHikariAPIHandler() {
         api = QuickShopAPI.getInstance();
@@ -445,6 +449,12 @@ public class QSHikariAPIHandler implements QSApi<QuickShop, Shop> {
             return CompletableFuture.completedFuture(-1);
         }
 
+        long now = System.currentTimeMillis();
+        StockEntry cached = stockTtlCache.get(shop.getShopId());
+        if (cached != null && (now - cached.fetchedAt()) < STOCK_TTL_MILLIS) {
+            return CompletableFuture.completedFuture(fetchRemainingStock ? cached.stock() : cached.space());
+        }
+
         try {
             return api.getShopManager()
                     .queryShopInventoryCacheInDatabase(shop)
@@ -464,11 +474,11 @@ public class QSHikariAPIHandler implements QSApi<QuickShop, Shop> {
                             return -2;
                         }
 
-                        int value = fetchRemainingStock
-                                ? inventoryCache.getStock()
-                                : inventoryCache.getSpace();
+                        int stockVal = inventoryCache.getStock() >= 0 ? inventoryCache.getStock() : -2;
+                        int spaceVal = inventoryCache.getSpace() >= 0 ? inventoryCache.getSpace() : -2;
+                        stockTtlCache.put(shop.getShopId(), new StockEntry(stockVal, spaceVal, System.currentTimeMillis()));
 
-                        return value >= 0 ? value : -2;
+                        return fetchRemainingStock ? stockVal : spaceVal;
                     });
         } catch (Exception exception) {
             Logger.logWarning(

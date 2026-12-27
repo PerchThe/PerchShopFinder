@@ -65,9 +65,28 @@ public final class CustomItemMatchers {
     }
 
     public static boolean isUnbreakable(ItemStack item) {
-        return item != null
-                && item.hasItemMeta()
-                && item.getItemMeta().isUnbreakable();
+        if (item == null) {
+            return false;
+        }
+        if (isShulkerBox(item)) {
+            if (!item.hasItemMeta()
+                    || !(item.getItemMeta() instanceof BlockStateMeta blockStateMeta)
+                    || !blockStateMeta.hasBlockState()
+                    || !(blockStateMeta.getBlockState() instanceof ShulkerBox shulkerBox)) {
+                return false;
+            }
+            ItemStack[] contents = shulkerBox.getSnapshotInventory().getStorageContents();
+            boolean any = false;
+            for (ItemStack content : contents) {
+                if (content == null || content.getType() == Material.AIR) continue;
+                any = true;
+                if (!content.hasItemMeta() || !content.getItemMeta().isUnbreakable()) {
+                    return false;
+                }
+            }
+            return any;
+        }
+        return item.hasItemMeta() && item.getItemMeta().isUnbreakable();
     }
 
     public static boolean isVoucher(ItemStack item) {
@@ -245,19 +264,66 @@ public final class CustomItemMatchers {
         String normalizedSearch =
                 searchText.toLowerCase(Locale.ROOT);
 
-        return lore.stream().anyMatch(line ->
-                line != null
-                        && line.toLowerCase(Locale.ROOT)
-                        .contains(normalizedSearch)
-        );
+        for (String line : lore) {
+            if (line == null) continue;
+            String stripped = org.bukkit.ChatColor.stripColor(line);
+            if (stripped != null && stripped.toLowerCase(Locale.ROOT).contains(normalizedSearch)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isMapArtMatching(ItemStack item, String loreSearch) {
+        if (item == null) return false;
+        if (item.getType() == Material.FILLED_MAP) {
+            return loreContains(item, loreSearch);
+        }
+        if (isShulkerBox(item) && item.hasItemMeta()
+                && item.getItemMeta() instanceof BlockStateMeta bsm
+                && bsm.hasBlockState()
+                && bsm.getBlockState() instanceof ShulkerBox shulkerBox) {
+            boolean any = false;
+            for (ItemStack content : shulkerBox.getSnapshotInventory().getStorageContents()) {
+                if (content == null || content.getType() == Material.AIR) continue;
+                any = true;
+                if (content.getType() != Material.FILLED_MAP || !loreContains(content, loreSearch)) {
+                    return false;
+                }
+            }
+            return any;
+        }
+        return false;
     }
 
     public static boolean hasStoredEnchantment(
             ItemStack item,
             Enchantment enchantment
     ) {
-        if (item == null
-                || item.getType() != Material.ENCHANTED_BOOK
+        if (item == null || enchantment == null) {
+            return false;
+        }
+
+        if (isShulkerBox(item)) {
+            if (!item.hasItemMeta()
+                    || !(item.getItemMeta() instanceof BlockStateMeta blockStateMeta)
+                    || !blockStateMeta.hasBlockState()
+                    || !(blockStateMeta.getBlockState() instanceof ShulkerBox shulkerBox)) {
+                return false;
+            }
+            ItemStack[] contents = shulkerBox.getSnapshotInventory().getStorageContents();
+            boolean any = false;
+            for (ItemStack content : contents) {
+                if (content == null || content.getType() == Material.AIR) continue;
+                any = true;
+                if (!hasStoredEnchantment(content, enchantment)) {
+                    return false;
+                }
+            }
+            return any;
+        }
+
+        if (item.getType() != Material.ENCHANTED_BOOK
                 || !item.hasItemMeta()) {
             return false;
         }
@@ -284,18 +350,17 @@ public final class CustomItemMatchers {
                 return false;
             }
             ItemStack[] contents = shulkerBox.getSnapshotInventory().getStorageContents();
-            if (contents.length != 27) {
-                return false;
-            }
+            boolean any = false;
             for (ItemStack content : contents) {
                 if (content == null || content.getType() == Material.AIR) {
-                    return false;
+                    continue;
                 }
+                any = true;
                 if (!hasPotionEffect(content, effect, turtleMaster)) {
                     return false;
                 }
             }
-            return true;
+            return any;
         }
 
         if (!POTION_MATERIALS.contains(item.getType())
@@ -308,23 +373,37 @@ public final class CustomItemMatchers {
         }
 
         try {
-            var data = meta.getBasePotionData();
-
-            if (data != null && data.getType() != null) {
-                String potionType = data.getType().name();
-
+            org.bukkit.potion.PotionType baseType = meta.getBasePotionType();
+            if (baseType != null) {
+                String typeName = baseType.name();
+                boolean isTurtleType = typeName.contains("TURTLE_MASTER");
                 if (turtleMaster) {
-                    return potionType.equals("TURTLE_MASTER");
+                    return isTurtleType;
                 }
-
-                // Avoid treating Turtle Master as a normal Slowness potion.
-                if (!potionType.equals("TURTLE_MASTER")
-                        && effect != null
-                        && data.getType().getEffectType() == effect) {
-                    return true;
+                if (!isTurtleType && effect != null) {
+                    for (org.bukkit.potion.PotionEffect pe : baseType.getPotionEffects()) {
+                        if (pe.getType().equals(effect)) {
+                            return true;
+                        }
+                    }
                 }
             }
         } catch (Throwable ignored) {
+            try {
+                var data = meta.getBasePotionData();
+                if (data != null && data.getType() != null) {
+                    String potionType = data.getType().name();
+                    if (turtleMaster) {
+                        return potionType.equals("TURTLE_MASTER");
+                    }
+                    if (!potionType.equals("TURTLE_MASTER")
+                            && effect != null
+                            && data.getType().getEffectType() == effect) {
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored2) {
+            }
         }
 
         return !turtleMaster

@@ -1,8 +1,8 @@
 package me.perch.shopfinder.utils;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Chunk;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -10,6 +10,8 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Shulker;
 import org.bukkit.event.EventHandler;
@@ -22,29 +24,42 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.*;
 
 public class ShopHighlighter implements Listener {
 
     private static final String PDC_KEY = "shop_highlight";
-    private static final String HIGHLIGHT_SHULKER_NAME = "PerchShopFinderHighlight";
     private static final String TEAM_PREFIX = "shop_highlight_";
+    // BlockDisplay viewRange multiplier: 1.0 = 64 blocks, 4.0 = 256 blocks (full render distance)
+    private static final float HIGHLIGHT_VIEW_RANGE = 4.0f;
 
-    // Track active shulkers by UUID to clean up teams efficiently
-    // Key: Shulker UUID, Value: Team Name
-    private static final Map<UUID, String> activeShulkerTeams = new HashMap<>();
-
-    // Map Chunk Key -> Set of Shulker UUIDs for O(1) chunk unloading
-    private static final Map<Long, Set<UUID>> chunkShulkerMap = new HashMap<>();
+    // Map Chunk Key -> Set of Display UUIDs for O(1) chunk unloading cleanup
+    private static final Map<Long, Set<UUID>> chunkHighlightMap = new HashMap<>();
 
     private static Plugin pluginInstance;
     private static NamespacedKey namespacedKey;
 
-    private static final Set<String> SUPPORTED_COLOURS = Set.of(
-            "BLACK", "DARK_BLUE", "DARK_GREEN", "DARK_AQUA", "DARK_RED", "DARK_PURPLE",
-            "GOLD", "GRAY", "DARK_GRAY", "BLUE", "GREEN", "AQUA", "RED", "LIGHT_PURPLE",
-            "YELLOW", "WHITE", "RAINBOW"
+    private static final Map<String, Color> COLOUR_RGB = Map.ofEntries(
+            Map.entry("BLACK", Color.fromRGB(0x000000)),
+            Map.entry("DARK_BLUE", Color.fromRGB(0x0000AA)),
+            Map.entry("DARK_GREEN", Color.fromRGB(0x00AA00)),
+            Map.entry("DARK_AQUA", Color.fromRGB(0x00AAAA)),
+            Map.entry("DARK_RED", Color.fromRGB(0xAA0000)),
+            Map.entry("DARK_PURPLE", Color.fromRGB(0xAA00AA)),
+            Map.entry("GOLD", Color.fromRGB(0xFFAA00)),
+            Map.entry("GRAY", Color.fromRGB(0xAAAAAA)),
+            Map.entry("DARK_GRAY", Color.fromRGB(0x555555)),
+            Map.entry("BLUE", Color.fromRGB(0x5555FF)),
+            Map.entry("GREEN", Color.fromRGB(0x55FF55)),
+            Map.entry("AQUA", Color.fromRGB(0x55FFFF)),
+            Map.entry("RED", Color.fromRGB(0xFF5555)),
+            Map.entry("LIGHT_PURPLE", Color.fromRGB(0xFF55FF)),
+            Map.entry("YELLOW", Color.fromRGB(0xFFFF55)),
+            Map.entry("WHITE", Color.fromRGB(0xFFFFFF))
     );
 
     public static void init(Plugin plugin) {
@@ -53,17 +68,13 @@ public class ShopHighlighter implements Listener {
         PluginManager pm = Bukkit.getPluginManager();
         pm.registerEvents(new ShopHighlighter(), plugin);
 
-        // Run simple cleanup once on startup (clears scoreboard teams, doesn't scan world)
+        // Clean up any leftover legacy scoreboard teams from old shulker-based highlights
         cleanupOldTeams();
     }
 
-    /**
-     * Clears any leftover teams from a previous server session.
-     * Does NOT scan the world for entities (which causes lag).
-     */
     public static void cleanupOldTeams() {
         Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
-        for (Team team : scoreboard.getTeams()) {
+        for (Team team : new ArrayList<>(scoreboard.getTeams())) {
             if (team.getName().startsWith(TEAM_PREFIX)) {
                 team.unregister();
             }
@@ -91,7 +102,7 @@ public class ShopHighlighter implements Listener {
         Block block = location.getBlock();
 
         if (block.getType() != Material.CHEST && block.getType() != Material.TRAPPED_CHEST) {
-            locations.add(location);
+            locations.add(block.getLocation());
             return locations;
         }
 
@@ -104,87 +115,82 @@ public class ShopHighlighter implements Listener {
                 locations.add(block.getLocation());
             }
         } else {
-            locations.add(location);
+            locations.add(block.getLocation());
         }
         return locations;
     }
 
-    private static void spawnHighlight(Location location, int durationTicks, String colour) {
-        if (location.getWorld() == null) return;
+    private static void spawnHighlight(Location blockLocation, int durationTicks, String colour) {
+        if (blockLocation.getWorld() == null) return;
 
-        // Clean existing highlights at this specific block before spawning new one
-        location.getWorld().getNearbyEntities(location, 0.5, 0.5, 0.5).stream()
-                .filter(e -> e instanceof Shulker)
+        Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
+
+        // Clean existing highlights (BlockDisplay or legacy Shulker) at this block
+        blockLocation.getWorld().getNearbyEntities(center, 0.75, 0.75, 0.75).stream()
+                .filter(e -> e instanceof BlockDisplay || e instanceof Shulker)
                 .filter(e -> e.getPersistentDataContainer().has(namespacedKey, PersistentDataType.BYTE))
                 .forEach(Entity::remove);
 
-        Shulker shulker = location.getWorld().spawn(location.clone().add(0.5, 0, 0.5), Shulker.class, s -> {
-            s.setAI(false);
-            s.setInvulnerable(true);
-            s.setSilent(true);
-            s.setInvisible(true);
-            s.setGlowing(true);
-            s.setGravity(false);
-            s.setCustomNameVisible(false);
-            s.getPersistentDataContainer().set(namespacedKey, PersistentDataType.BYTE, (byte) 1);
-            s.setCustomName(HIGHLIGHT_SHULKER_NAME);
+        boolean isRainbow = "RAINBOW".equalsIgnoreCase(colour);
+        Color initialColor = isRainbow ? COLOUR_RGB.get("RED") : getGlowColor(colour);
+
+        // Spawn slightly larger transparent GLASS BlockDisplay so its glowing outline wraps the shop
+        // cleanly from up to 256 blocks away without obscuring the container or blocking clicks.
+        Location spawnLoc = blockLocation.clone();
+        spawnLoc.setYaw(0f);
+        spawnLoc.setPitch(0f);
+
+        BlockDisplay display = blockLocation.getWorld().spawn(spawnLoc, BlockDisplay.class, d -> {
+            d.setBlock(Material.GLASS.createBlockData());
+            d.setTransformation(new Transformation(
+                    new Vector3f(-0.002f, -0.002f, -0.002f),
+                    new AxisAngle4f(),
+                    new Vector3f(1.004f, 1.004f, 1.004f),
+                    new AxisAngle4f()
+            ));
+            d.setGlowing(true);
+            d.setGlowColorOverride(initialColor);
+            d.setViewRange(HIGHLIGHT_VIEW_RANGE);
+            d.setBrightness(new Display.Brightness(15, 15));
+            d.setPersistent(false);
+            d.getPersistentDataContainer().set(namespacedKey, PersistentDataType.BYTE, (byte) 1);
         });
 
-        long chunkKey = getChunkKey(shulker.getLocation().getChunk());
-        chunkShulkerMap.computeIfAbsent(chunkKey, k -> new HashSet<>()).add(shulker.getUniqueId());
+        long chunkKey = getChunkKey(display.getLocation().getChunk());
+        chunkHighlightMap.computeIfAbsent(chunkKey, k -> new HashSet<>()).add(display.getUniqueId());
 
-        if ("RAINBOW".equalsIgnoreCase(colour)) {
-            handleRainbow(shulker, durationTicks, chunkKey);
+        if (isRainbow) {
+            handleRainbow(display, durationTicks, chunkKey);
         } else {
-            handleSingleColor(shulker, colour, durationTicks, chunkKey);
+            new BukkitRunnable() {
+                @Override
+                public void run() {
+                    removeHighlightSafe(display, chunkKey);
+                }
+            }.runTaskLater(pluginInstance, durationTicks);
         }
     }
 
-    private static void handleSingleColor(Shulker shulker, String colour, int duration, long chunkKey) {
-        String teamColor = getSupportedColour(colour);
-        String teamName = TEAM_PREFIX + teamColor.toLowerCase();
-
-        Team team = getOrCreateTeam(teamName, getChatColor(teamColor));
-        String entry = shulker.getUniqueId().toString();
-        team.addEntry(entry);
-
-        activeShulkerTeams.put(shulker.getUniqueId(), teamName);
-
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                removeShulkerSafe(shulker, chunkKey);
-            }
-        }.runTaskLater(pluginInstance, duration);
-    }
-
-    private static void handleRainbow(Shulker shulker, int duration, long chunkKey) {
-        List<String> rainbowColors = List.of("RED", "GOLD", "YELLOW", "GREEN", "AQUA", "BLUE", "LIGHT_PURPLE");
+    private static void handleRainbow(BlockDisplay display, int duration, long chunkKey) {
+        List<Color> rainbowColors = List.of(
+                COLOUR_RGB.get("RED"),
+                COLOUR_RGB.get("GOLD"),
+                COLOUR_RGB.get("YELLOW"),
+                COLOUR_RGB.get("GREEN"),
+                COLOUR_RGB.get("AQUA"),
+                COLOUR_RGB.get("BLUE"),
+                COLOUR_RGB.get("LIGHT_PURPLE")
+        );
         final int[] index = {0};
-        final UUID uuid = shulker.getUniqueId();
-        final String entry = uuid.toString();
 
         BukkitRunnable rainbowTask = new BukkitRunnable() {
             @Override
             public void run() {
-                if (shulker.isDead() || !shulker.isValid()) {
+                if (!display.isValid() || display.isDead()) {
                     this.cancel();
                     return;
                 }
-
-                if (index[0] > 0) {
-                    Team prev = getOrCreateTeam(TEAM_PREFIX + rainbowColors.get(index[0] - 1).toLowerCase(), null);
-                    prev.removeEntry(entry);
-                } else {
-                    Team prev = getOrCreateTeam(TEAM_PREFIX + rainbowColors.get(rainbowColors.size() - 1).toLowerCase(), null);
-                    prev.removeEntry(entry);
-                }
-
-                String color = rainbowColors.get(index[0]);
-                Team t = getOrCreateTeam(TEAM_PREFIX + color.toLowerCase(), getChatColor(color));
-                t.addEntry(entry);
-                activeShulkerTeams.put(uuid, t.getName());
-
+                display.setGlowColorOverride(rainbowColors.get(index[0]));
                 index[0] = (index[0] + 1) % rainbowColors.size();
             }
         };
@@ -194,40 +200,23 @@ public class ShopHighlighter implements Listener {
             @Override
             public void run() {
                 rainbowTask.cancel();
-                removeShulkerSafe(shulker, chunkKey);
+                removeHighlightSafe(display, chunkKey);
             }
         }.runTaskLater(pluginInstance, duration);
     }
 
-    private static void removeShulkerSafe(Shulker shulker, long chunkKey) {
-        if (shulker != null && !shulker.isDead()) {
-            shulker.remove();
+    private static void removeHighlightSafe(Entity entity, long chunkKey) {
+        if (entity != null && !entity.isDead()) {
+            entity.remove();
         }
 
-        UUID uuid = shulker.getUniqueId();
-        Set<UUID> chunkSet = chunkShulkerMap.get(chunkKey);
-        if (chunkSet != null) {
-            chunkSet.remove(uuid);
-            if (chunkSet.isEmpty()) chunkShulkerMap.remove(chunkKey);
+        if (entity != null) {
+            Set<UUID> chunkSet = chunkHighlightMap.get(chunkKey);
+            if (chunkSet != null) {
+                chunkSet.remove(entity.getUniqueId());
+                if (chunkSet.isEmpty()) chunkHighlightMap.remove(chunkKey);
+            }
         }
-
-        String teamName = activeShulkerTeams.remove(uuid);
-        if (teamName != null) {
-            Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(teamName);
-            if (t != null) t.removeEntry(uuid.toString());
-        }
-    }
-
-    private static Team getOrCreateTeam(String name, ChatColor color) {
-        Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
-        Team t = sb.getTeam(name);
-        if (t == null) {
-            t = sb.registerNewTeam(name);
-        }
-        if (color != null && t.getColor() != color) {
-            t.setColor(color);
-        }
-        return t;
     }
 
     private static long getChunkKey(Chunk chunk) {
@@ -237,42 +226,27 @@ public class ShopHighlighter implements Listener {
     @EventHandler
     public void onChunkUnload(ChunkUnloadEvent event) {
         long key = getChunkKey(event.getChunk());
-        Set<UUID> shulkersInChunk = chunkShulkerMap.remove(key);
-
-        if (shulkersInChunk != null) {
-            Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
-            for (UUID uuid : shulkersInChunk) {
-                String teamName = activeShulkerTeams.remove(uuid);
-                if (teamName != null) {
-                    Team t = sb.getTeam(teamName);
-                    if (t != null) t.removeEntry(uuid.toString());
-                }
+        chunkHighlightMap.remove(key);
+        for (Entity entity : event.getChunk().getEntities()) {
+            if ((entity instanceof BlockDisplay || entity instanceof Shulker)
+                    && entity.getPersistentDataContainer().has(namespacedKey, PersistentDataType.BYTE)) {
+                entity.remove();
             }
         }
     }
 
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent event) {
-        // Automatically clean up any persistent highlight shulkers that shouldn't be there
         for (Entity entity : event.getChunk().getEntities()) {
-            if (entity instanceof Shulker) {
-                if (entity.getPersistentDataContainer().has(namespacedKey, PersistentDataType.BYTE)) {
-                    entity.remove();
-                }
+            if ((entity instanceof BlockDisplay || entity instanceof Shulker)
+                    && entity.getPersistentDataContainer().has(namespacedKey, PersistentDataType.BYTE)) {
+                entity.remove();
             }
         }
     }
 
-    private static String getSupportedColour(String colour) {
-        String upper = colour == null ? "YELLOW" : colour.toUpperCase();
-        return SUPPORTED_COLOURS.contains(upper) ? upper : "YELLOW";
-    }
-
-    private static ChatColor getChatColor(String colour) {
-        try {
-            return ChatColor.valueOf(colour.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return ChatColor.YELLOW;
-        }
+    private static Color getGlowColor(String colour) {
+        if (colour == null) return COLOUR_RGB.get("YELLOW");
+        return COLOUR_RGB.getOrDefault(colour.toUpperCase(Locale.ROOT), COLOUR_RGB.get("YELLOW"));
     }
 }

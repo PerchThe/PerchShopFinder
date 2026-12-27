@@ -63,16 +63,23 @@ public class CmdExecutorHandler {
     }
 
     private static void sortShopsByNearbyWarp(List<FoundShopItemModel> shops, Player player) {
+        if (shops == null || shops.size() <= 1) return;
+        int mode = FindItemAddOn.getConfigProvider().NEAREST_WARP_MODE;
+        boolean usePW = (mode == 2 && PlayerWarpsPlugin.getIsEnabled());
+        boolean useEss = (mode == 1 && EssentialsXPlugin.isEnabled());
+        if (!usePW && !useEss) return;
+
+        Map<FoundShopItemModel, Boolean> hasWarpCache = new IdentityHashMap<>(shops.size());
+        for (FoundShopItemModel shop : shops) {
+            boolean hasWarp = usePW
+                    ? PlayerWarpsUtil.findNearestWarp(shop.getShopLocation(), player, shop.getShopOwner()) != null
+                    : EssentialWarpsUtil.findNearestWarp(shop.getShopLocation()) != null;
+            hasWarpCache.put(shop, hasWarp);
+        }
+
         shops.sort((a, b) -> {
-            boolean aHasWarp = false;
-            boolean bHasWarp = false;
-            if (FindItemAddOn.getConfigProvider().NEAREST_WARP_MODE == 2 && PlayerWarpsPlugin.getIsEnabled()) {
-                aHasWarp = PlayerWarpsUtil.findNearestWarp(a.getShopLocation(), player, a.getShopOwner()) != null;
-                bHasWarp = PlayerWarpsUtil.findNearestWarp(b.getShopLocation(), player, b.getShopOwner()) != null;
-            } else if (FindItemAddOn.getConfigProvider().NEAREST_WARP_MODE == 1 && EssentialsXPlugin.isEnabled()) {
-                aHasWarp = EssentialWarpsUtil.findNearestWarp(a.getShopLocation()) != null;
-                bHasWarp = EssentialWarpsUtil.findNearestWarp(b.getShopLocation()) != null;
-            }
+            boolean aHasWarp = Boolean.TRUE.equals(hasWarpCache.get(a));
+            boolean bHasWarp = Boolean.TRUE.equals(hasWarpCache.get(b));
             if (aHasWarp == bHasWarp) return 0;
             return aHasWarp ? -1 : 1;
         });
@@ -356,18 +363,12 @@ public class CmdExecutorHandler {
         String originCommand = isBuying ? "wtbmenu" : "wtsmenu";
 
         Runnable searchTask = () -> {
-            List<FoundShopItemModel> allBooks = FindItemAddOn.getQsApiInstance().findItemBasedOnTypeFromAllShops(new ItemStack(Material.ENCHANTED_BOOK), isBuying, player);
-            List<FoundShopItemModel> matchingBooks = new ArrayList<>();
-            for (FoundShopItemModel shopItem : allBooks) {
-                ItemStack item = shopItem.getItemStack();
-                if (item != null && item.getType() == Material.ENCHANTED_BOOK && item.hasItemMeta()) {
-                    if (item.getItemMeta() instanceof EnchantmentStorageMeta meta) {
-                        if (meta.hasStoredEnchant(enchantment)) {
-                            matchingBooks.add(shopItem);
-                        }
-                    }
-                }
-            }
+            List<FoundShopItemModel> matchingBooks = FindItemAddOn.getQsApiInstance()
+                    .findItemsMatchingFromAllShops(
+                            item -> CustomItemMatchers.hasStoredEnchantment(item, enchantment),
+                            isBuying,
+                            player
+                    );
 
             if (!matchingBooks.isEmpty()) {
                 boolean allSamePrice = matchingBooks.stream()
@@ -426,33 +427,12 @@ public class CmdExecutorHandler {
         String originCommand = isBuying ? "wtbmenu" : "wtsmenu";
 
         Runnable searchTask = () -> {
-            List<Material> potionMaterials = List.of(
-                    Material.POTION,
-                    Material.SPLASH_POTION,
-                    Material.LINGERING_POTION,
-                    Material.TIPPED_ARROW
-            );
-            List<FoundShopItemModel> allPotions = new ArrayList<>();
-            for (Material mat : potionMaterials) {
-                allPotions.addAll(FindItemAddOn.getQsApiInstance().findItemBasedOnTypeFromAllShops(new ItemStack(mat), isBuying, player));
-            }
-
-            List<FoundShopItemModel> matchingPotions = new ArrayList<>();
-            for (FoundShopItemModel shopItem : allPotions) {
-                ItemStack item = shopItem.getItemStack();
-                if (item != null && item.hasItemMeta() && item.getItemMeta() instanceof PotionMeta meta) {
-                    try {
-                        var data = meta.getBasePotionData();
-                        if (data != null && data.getType() != null && data.getType().getEffectType() == effect) {
-                            matchingPotions.add(shopItem);
-                            continue;
-                        }
-                    } catch (Throwable ignored) {}
-                    if (meta.hasCustomEffects() && meta.getCustomEffects().stream().anyMatch(e -> e.getType().equals(effect))) {
-                        matchingPotions.add(shopItem);
-                    }
-                }
-            }
+            List<FoundShopItemModel> matchingPotions = FindItemAddOn.getQsApiInstance()
+                    .findItemsMatchingFromAllShops(
+                            item -> CustomItemMatchers.hasPotionEffect(item, effect, false),
+                            isBuying,
+                            player
+                    );
 
             if (!matchingPotions.isEmpty()) {
                 boolean allSamePrice = matchingPotions.stream()

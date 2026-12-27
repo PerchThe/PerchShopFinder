@@ -284,14 +284,14 @@ public class WhereToBuyCommand implements CommandExecutor {
                 if (singleItem.toLowerCase(Locale.ROOT).startsWith("lore:")) {
                     result.anyValid = true;
                     String loreSearch = singleItem.substring(5);
+                    boolean isArtQuery = loreSearch.equalsIgnoreCase("copyright") || loreSearch.equalsIgnoreCase("artwork");
 
                     List<FoundShopItemModel> loreMatches =
                             FindItemAddOn.getQsApiInstance()
                                     .findItemsMatchingFromAllShops(
-                                            item -> CustomItemMatchers.loreContains(
-                                                    item,
-                                                    loreSearch
-                                            ),
+                                            item -> isArtQuery
+                                                    ? CustomItemMatchers.isMapArtMatching(item, loreSearch)
+                                                    : CustomItemMatchers.loreContains(item, loreSearch),
                                             isBuying,
                                             player
                                     );
