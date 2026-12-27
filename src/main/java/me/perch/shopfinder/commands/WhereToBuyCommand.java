@@ -74,8 +74,6 @@ public class WhereToBuyCommand implements CommandExecutor {
         map.put("DECAY", PotionEffectType.getByName("WITHER"));
         map.put("DULLNESS", PotionEffectType.getByName("SLOW_DIGGING"));
 
-        // Notice: TURTLEMASTER was removed from here to be handled explicitly!
-
         return map;
     }
 
@@ -102,6 +100,7 @@ public class WhereToBuyCommand implements CommandExecutor {
         if (a0.equals("mapart")) return "wtb_mapart";
         if (a0.equals("playtime")) return "wtb_playtime";
         if (a0.equals("claimblocks")) return "wtb_claimblocks";
+        if (a0.equals("custom_tag")) return "wtb_custom_tag";
         return null;
     }
 
@@ -115,10 +114,14 @@ public class WhereToBuyCommand implements CommandExecutor {
                 return new String[] { "lore:playtime" };
             case "artmap":
                 return new String[] { "lore:artwork" };
+            case "bottleoenchanting":
+                return new String[] { "experience_bottle" };
             case "mapart":
                 return new String[] { "lore:copyright" };
             case "claimblocks":
                 return new String[] { "lore:claims" };
+            case "custom_tag":
+                return new String[] { "lore:ticket" };
             default:
                 return args;
         }
@@ -158,12 +161,23 @@ public class WhereToBuyCommand implements CommandExecutor {
             return true;
         }
 
+        Material handCustomMat = null;
+        String handCustomName = null;
+
         if (firstArg.equalsIgnoreCase("hand")) {
-            Material handMat = player.getInventory().getItemInMainHand().getType();
+            ItemStack handItem = player.getInventory().getItemInMainHand();
+            Material handMat = handItem.getType();
             if (handMat == Material.AIR) {
                 sender.sendMessage(ColorTranslator.translateColorCodes(
                         FindItemAddOn.getConfigProvider().PLUGIN_PREFIX + "&cYou are not holding any item!"));
                 return true;
+            }
+            if (handItem.hasItemMeta() && handItem.getItemMeta().hasDisplayName()) {
+                String stripped = org.bukkit.ChatColor.stripColor(handItem.getItemMeta().getDisplayName());
+                if (stripped != null && !stripped.trim().isEmpty()) {
+                    handCustomMat = handMat;
+                    handCustomName = stripped.trim();
+                }
             }
             args[0] = handMat.name();
         }
@@ -180,11 +194,27 @@ public class WhereToBuyCommand implements CommandExecutor {
         boolean isBuying = buyCommand.equalsIgnoreCase("TO_BUY") ||
                 buyCommand.equalsIgnoreCase(FindItemAddOn.getConfigProvider().FIND_ITEM_TO_BUY_AUTOCOMPLETE);
 
+        final Material finalHandCustomMat = handCustomMat;
+        final String finalHandCustomName = handCustomName;
+
         Bukkit.getScheduler().runTaskAsynchronously(JavaPlugin.getProvidingPlugin(getClass()), () -> {
             ShopSearchResult result = new ShopSearchResult();
             if (aliasOrigin != null) result.originCommand = aliasOrigin;
 
-            for (String singleItem : searchArgs) {
+            if (finalHandCustomMat != null && finalHandCustomName != null) {
+                result.anyValid = true;
+                List<FoundShopItemModel> matItems = (List<FoundShopItemModel>) FindItemAddOn.getQsApiInstance()
+                        .findItemBasedOnTypeFromAllShops(new ItemStack(finalHandCustomMat), isBuying, player);
+                List<FoundShopItemModel> customMatches = matItems.stream()
+                        .filter(shopItem -> {
+                            ItemStack item = shopItem.getItemStack();
+                            if (item == null || !item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
+                            String stripped = org.bukkit.ChatColor.stripColor(item.getItemMeta().getDisplayName());
+                            return stripped != null && stripped.trim().equalsIgnoreCase(finalHandCustomName);
+                        })
+                        .collect(Collectors.toList());
+                result.allResults.addAll(customMatches);
+            } else for (String singleItem : searchArgs) {
                 singleItem = singleItem.trim();
                 if (singleItem.isEmpty()) continue;
 
