@@ -94,8 +94,38 @@ public final class FindItemAddOn extends JavaPlugin {
         }
     }
 
+    private void migrateLegacyDataFolder(String legacyName) {
+        java.io.File oldDir = new java.io.File(getDataFolder().getParentFile(), legacyName);
+        java.io.File newDir = getDataFolder();
+        if (!oldDir.isDirectory()) return;
+        if (!newDir.exists()) newDir.mkdirs();
+        int copied = 0;
+        try (java.util.stream.Stream<java.nio.file.Path> stream = java.nio.file.Files.walk(oldDir.toPath())) {
+            for (java.nio.file.Path src : stream.toList()) {
+                java.nio.file.Path rel = oldDir.toPath().relativize(src);
+                if (rel.toString().isEmpty()) continue;
+                String name = src.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (name.endsWith(".tar.gz") || name.endsWith(".zip")) continue;
+                java.nio.file.Path dst = newDir.toPath().resolve(rel);
+                if (java.nio.file.Files.isDirectory(src)) {
+                    if (!java.nio.file.Files.exists(dst)) java.nio.file.Files.createDirectories(dst);
+                } else if (!java.nio.file.Files.exists(dst)) {
+                    if (dst.getParent() != null) java.nio.file.Files.createDirectories(dst.getParent());
+                    java.nio.file.Files.copy(src, dst);
+                    copied++;
+                }
+            }
+        } catch (java.io.IOException e) {
+            Logger.logWarning("Failed migrating data from " + legacyName + ": " + e.getMessage());
+        }
+        if (copied > 0) {
+            Logger.logInfo("Migrated " + copied + " file(s) from " + legacyName + " to " + getName() + ".");
+        }
+    }
+
     @Override
     public void onEnable() {
+        migrateLegacyDataFolder("PerchShopFinder");
         // Data & managers
         HighlightColourManager.init(getDataFolder());
         ExcludedWarpsUtil.init(this);

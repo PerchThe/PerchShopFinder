@@ -4,7 +4,7 @@ plugins {
 }
 
 base {
-    archivesName = 'PerchShopFinder'
+    archivesName = 'EvergreenShopFinder'
 }
 group = 'perch.finditem'
 version = '1.0.0'
@@ -86,7 +86,7 @@ shadowJar {
 
 tasks.register('copyPluginJar', Copy) {
     dependsOn shadowJar
-    from("$buildDir/libs/PerchShopFinder-${version}-all.jar")
+    from("$buildDir/libs/EvergreenShopFinder-${version}-all.jar")
     into "/Users/kayalambrechts/IdeaProjects/PerchShopFinder"
 }
 

@@ -1,4 +1,4 @@
-name: PerchShopFinder
+name: EvergreenShopFinder
 version: 1.0.0
 main: me.perch.shopfinder.FindItemAddOn
 api-version: 1.20

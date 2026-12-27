@@ -647,7 +647,7 @@ public class FoundShopsMenu extends PaginatedMenu {
     }
 
     private void setLocationData(ItemMeta meta, FoundShopItemModel foundShop, String cachedWarp) {
-        NamespacedKey key = new NamespacedKey(FindItemAddOn.getInstance(), NAMEDSPACE_KEY_LOCATION_DATA);
+        NamespacedKey key = new NamespacedKey("perchshopfinder", NAMEDSPACE_KEY_LOCATION_DATA.toLowerCase(Locale.ROOT));
         String locData = "";
         if (configProvider.TP_PLAYER_DIRECTLY_TO_SHOP) {
             Location shopLoc = foundShop.getShopLocation();

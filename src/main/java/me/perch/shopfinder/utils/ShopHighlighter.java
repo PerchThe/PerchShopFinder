@@ -86,7 +86,8 @@ public class ShopHighlighter implements Listener {
 
     public static void init(Plugin plugin) {
         pluginInstance = plugin;
-        namespacedKey = new NamespacedKey(pluginInstance, PDC_KEY);
+        // Keep exact legacy namespace ("perchshopfinder:shop_highlight") so any pre-restart highlight entities clean up cleanly
+        namespacedKey = new NamespacedKey("perchshopfinder", PDC_KEY);
         PluginManager pm = Bukkit.getPluginManager();
         pm.registerEvents(new ShopHighlighter(), plugin);
 
