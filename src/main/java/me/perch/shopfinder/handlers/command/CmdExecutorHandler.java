@@ -305,14 +305,15 @@ public class CmdExecutorHandler {
 
         String originCommand = isBuying ? "wtbmenu" : "wtsmenu";
 
-        Bukkit.getScheduler().runTaskAsynchronously(FindItemAddOn.getInstance(), () -> {
-            Set<Material> uniqueMaterials = new HashSet<>();
-            for (ItemStack item : player.getInventory().getContents()) {
-                if (item != null && item.getType() != Material.AIR) {
-                    uniqueMaterials.add(item.getType());
-                }
+        // Snapshot player's inventory synchronously on the main thread before hopping async
+        Set<Material> uniqueMaterials = new HashSet<>();
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.getType() != Material.AIR) {
+                uniqueMaterials.add(item.getType());
             }
+        }
 
+        Bukkit.getScheduler().runTaskAsynchronously(FindItemAddOn.getInstance(), () -> {
             List<FoundShopItemModel> sellableItems = new ArrayList<>();
             for (Material mat : uniqueMaterials) {
                 List<FoundShopItemModel> shops =
@@ -324,7 +325,7 @@ public class CmdExecutorHandler {
 
             sortShopsByNearbyWarp(sellableItems, player);
             if (isBuying) {
-                openShopMenu(player, sellableItems, false, "&cNo shops found buying any items in your inventory.", originCommand, true);
+                openShopMenu(player, sellableItems, true, "&cNo shops found selling any items in your inventory.", originCommand, true);
             } else {
                 sellableItems.sort(
                         Comparator.comparing((FoundShopItemModel shop) -> getPotionEffectSortKey(shop.getItemStack()))
@@ -334,7 +335,7 @@ public class CmdExecutorHandler {
                                 })
                                 .thenComparingDouble(FoundShopItemModel::getShopPrice)
                 );
-                openShopMenuDescending(player, sellableItems, false, "&cNo shops found buying any items in your inventory.", originCommand);
+                openShopMenuDescending(player, sellableItems, true, "&cNo shops found buying any items in your inventory.", originCommand);
             }
         });
     }

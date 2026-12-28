@@ -42,11 +42,15 @@ public class PlayerWarpsUtil {
                 continue;
             }
 
-            if (excluded.contains(warp.getWarpName().toLowerCase())) {
+            if (ExcludedWarpsUtil.isExcluded(warp.getWarpName())) {
                 continue;
             }
 
             if (onlyOwned && !warp.getWarpPlayer().getUUID().equals(shopOwner)) {
+                continue;
+            }
+
+            if (checkLocked && warp.isWarpLocked() && !warp.getWarpPlayer().getUUID().equals(playerId)) {
                 continue;
             }
 
@@ -68,9 +72,6 @@ public class PlayerWarpsUtil {
             double distSq = (dx * dx) + (dy * dy) + (dz * dz);
 
             if (distSq <= minDistanceSquared) {
-                if (checkLocked && warp.isWarpLocked() && distSq > (500 * 500)) {
-                    continue;
-                }
                 minDistanceSquared = distSq;
                 nearest = warp;
             }

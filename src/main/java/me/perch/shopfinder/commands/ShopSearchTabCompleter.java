@@ -2,6 +2,7 @@ package me.perch.shopfinder.commands;
 
 import me.perch.shopfinder.FindItemAddOn;
 import org.bukkit.Material;
+import org.bukkit.Registry;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
@@ -168,8 +169,8 @@ public class ShopSearchTabCompleter implements TabCompleter {
         special.put("VANISHING_CURSE", "CURSEOFVANISHING");
 
         Set<String> names = new LinkedHashSet<>();
-        for (Enchantment ench : Enchantment.values()) {
-            String key = ench.getKey().getKey().toUpperCase();
+        for (Enchantment ench : Registry.ENCHANTMENT) {
+            String key = ench.getKey().getKey().toUpperCase(Locale.ROOT);
             String bookName = special.getOrDefault(key, key.replace("_", ""));
             names.add(bookName);
         }
@@ -179,9 +180,8 @@ public class ShopSearchTabCompleter implements TabCompleter {
     private List<String> buildPotionEffectNames() {
         Set<String> names = new LinkedHashSet<>();
         names.addAll(FRIENDLY_POTION_EFFECT_NAMES.keySet());
-        for (PotionEffectType effect : PotionEffectType.values()) {
-            if (effect == null) continue;
-            String effectName = effect.getName().toUpperCase().replace("_", "").replace(" ", "");
+        for (PotionEffectType effect : Registry.EFFECT) {
+            String effectName = effect.getKey().getKey().toUpperCase(Locale.ROOT).replace("_", "").replace(" ", "");
             names.add(effectName);
         }
         try {

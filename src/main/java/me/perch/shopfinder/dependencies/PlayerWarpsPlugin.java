@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -21,8 +22,8 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class PlayerWarpsPlugin {
 
-    private static boolean isEnabled = false;
-    private static List<Warp> allWarpsList = null;
+    private static volatile boolean isEnabled = false;
+    private static volatile CopyOnWriteArrayList<Warp> allWarpsList = null;
     private static final String ALL_WARPS_LIST_CLASSPATH = PlayerWarpsPlugin.class.getCanonicalName() + ".allWarpsList";
 
     public static void setup() {
@@ -73,7 +74,8 @@ public class PlayerWarpsPlugin {
             long start = System.currentTimeMillis();
             PlayerWarpsAPI.getInstance(api -> {
                 if (api != null) {
-                    allWarpsList = api.getPlayerWarps(false);
+                    List<Warp> fetched = api.getPlayerWarps(false);
+                    allWarpsList = (fetched != null) ? new CopyOnWriteArrayList<>(fetched) : new CopyOnWriteArrayList<>();
                     Logger.logDebugInfo("Update complete for PlayerWarps list! Found " + allWarpsList.size() + " warps. Time took: " + (System.currentTimeMillis() - start) + "ms.");
                 } else {
                     Logger.logError("PlayerWarpsAPI is null during updateAllWarpsFromAPI!");

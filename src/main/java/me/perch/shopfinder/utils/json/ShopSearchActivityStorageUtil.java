@@ -51,6 +51,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 /**
@@ -68,7 +69,7 @@ public class ShopSearchActivityStorageUtil {
     private static FileConfiguration cooldownsConfig;
 
     @Getter
-    private static List<ShopSearchActivityModel> globalShopsList = new ArrayList<>();
+    private static volatile List<ShopSearchActivityModel> globalShopsList = new CopyOnWriteArrayList<>();
 
     /**
      * Returns true if cooldown is not present
@@ -115,7 +116,8 @@ public class ShopSearchActivityStorageUtil {
     }
 
     public static void syncShops() {
-        globalShopsList = FindItemAddOn.getQsApiInstance().syncShopsListForStorage(globalShopsList);
+        List<ShopSearchActivityModel> synced = FindItemAddOn.getQsApiInstance().syncShopsListForStorage(new ArrayList<>(globalShopsList));
+        globalShopsList = new CopyOnWriteArrayList<>(synced);
     }
 
     /**
@@ -147,34 +149,29 @@ public class ShopSearchActivityStorageUtil {
     public static void loadShopsFromFile() {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
         File file = new File(FindItemAddOn.getInstance().getDataFolder().getAbsolutePath() + "/" + SHOP_SEARCH_ACTIVITY_JSON_FILE_NAME);
-        if(file.exists()) {
-            try {
-                Reader reader = new FileReader(file);
+        List<ShopSearchActivityModel> loaded = new ArrayList<>();
+        if (file.exists()) {
+            try (Reader reader = new FileReader(file)) {
                 ShopSearchActivityModel[] h = gson.fromJson(reader, ShopSearchActivityModel[].class);
-                if(h != null) {
-                    globalShopsList = new ArrayList<>(Arrays.asList(h));
-                }
-                else {
-                    globalShopsList = new ArrayList<>();
+                if (h != null) {
+                    loaded = new ArrayList<>(Arrays.asList(h));
                 }
                 Logger.logInfo("Loaded shops from file");
-            } catch (FileNotFoundException e) {
+            } catch (IOException e) {
                 e.printStackTrace();
             }
         }
-        globalShopsList = FindItemAddOn.getQsApiInstance().syncShopsListForStorage(globalShopsList);
+        globalShopsList = new CopyOnWriteArrayList<>(FindItemAddOn.getQsApiInstance().syncShopsListForStorage(loaded));
     }
 
     public static void saveShopsToFile() {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
         File file = new File(FindItemAddOn.getInstance().getDataFolder().getAbsolutePath() + "/" + SHOP_SEARCH_ACTIVITY_JSON_FILE_NAME);
-        file.getParentFile().mkdir();
-        try {
-            file.createNewFile();
-            Writer writer = new FileWriter(file, false);
-            gson.toJson(globalShopsList, writer);
+        if (file.getParentFile() != null) file.getParentFile().mkdirs();
+        List<ShopSearchActivityModel> snapshot = new ArrayList<>(globalShopsList);
+        try (Writer writer = new FileWriter(file, false)) {
+            gson.toJson(snapshot, writer);
             writer.flush();
-            writer.close();
             Logger.logInfo("Saved shops to file");
         } catch (IOException e) {
             e.printStackTrace();
@@ -214,12 +211,9 @@ public class ShopSearchActivityStorageUtil {
 
     public static void addPlayerVisitEntryAsync(Location shopLocation, Player visitingPlayer) {
         Bukkit.getScheduler().runTaskAsynchronously(FindItemAddOn.getInstance(), () -> {
-            if(handleCooldownIfPresent(shopLocation, visitingPlayer)) {
-                Iterator<ShopSearchActivityModel> shopSearchActivityIterator = globalShopsList.iterator();
-                int i = 0;
-                while(shopSearchActivityIterator.hasNext()) {
-                    ShopSearchActivityModel shopSearchActivity = shopSearchActivityIterator.next();
-                    if(shopSearchActivity.compareWith(
+            if (handleCooldownIfPresent(shopLocation, visitingPlayer)) {
+                for (ShopSearchActivityModel shopSearchActivity : globalShopsList) {
+                    if (shopSearchActivity.compareWith(
                             shopLocation.getWorld().getName(),
                             shopLocation.getX(),
                             shopLocation.getY(),
@@ -228,11 +222,12 @@ public class ShopSearchActivityStorageUtil {
                         PlayerShopVisitModel playerShopVisit = new PlayerShopVisitModel();
                         playerShopVisit.setPlayerUUID(visitingPlayer.getUniqueId());
                         playerShopVisit.setVisitDateTime();
-                        globalShopsList.get(i).getPlayerVisitList().add(playerShopVisit);
+                        synchronized (shopSearchActivity) {
+                            shopSearchActivity.getPlayerVisitList().add(playerShopVisit);
+                        }
                         Logger.logDebugInfo("Added new player visit entry at " + shopLocation.toString());
                         break;
                     }
-                    i++;
                 }
             }
         });

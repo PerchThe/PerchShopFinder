@@ -200,9 +200,8 @@ public class QSHikariAPIHandler implements QSApi<QuickShop, Shop> {
             return true;
         }
 
-        var requiredBalance = java.math.BigDecimal
-                .valueOf(shop.getPrice())
-                .multiply(java.math.BigDecimal.valueOf(shop.getItem().getAmount()));
+        // In QuickShop-Hikari, shop.getPrice() is already the full price for one trade of shop.getItem().getAmount() items
+        var requiredBalance = java.math.BigDecimal.valueOf(shop.getPrice());
 
         var ownerBalance = economyProvider.balance(
                 shop.getOwner(),

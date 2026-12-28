@@ -84,6 +84,16 @@ shadowJar {
     relocate 'me.kodysimpson.simpapi', 'perch.finditem.shaded.simpapi'
 }
 
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release.set(21)
+}
+
 tasks.register('copyPluginJar', Copy) {
     dependsOn shadowJar
     from("$buildDir/libs/EvergreenShopFinder-${version}-all.jar")

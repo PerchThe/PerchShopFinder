@@ -22,6 +22,7 @@ import me.perch.shopfinder.handlers.gui.Menu;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.InventoryHolder;
 
 /**
@@ -32,12 +33,22 @@ public class MenuListener implements Listener {
     @EventHandler
     public void onMenuClick(InventoryClickEvent e) {
         InventoryHolder holder = e.getInventory().getHolder();
-        if(holder instanceof Menu menu) {
+        if (holder instanceof Menu menu) {
             e.setCancelled(true);
-            if(e.getCurrentItem() == null) {
+            if (e.getClickedInventory() == null || !e.getClickedInventory().equals(e.getView().getTopInventory())) {
+                return;
+            }
+            if (e.getCurrentItem() == null) {
                 return;
             }
             menu.handleMenu(e);
+        }
+    }
+
+    @EventHandler
+    public void onMenuDrag(InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof Menu) {
+            e.setCancelled(true);
         }
     }
 }

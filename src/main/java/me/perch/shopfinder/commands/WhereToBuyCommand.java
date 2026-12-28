@@ -7,6 +7,7 @@ import me.kodysimpson.simpapi.colors.ColorTranslator;
 import org.apache.commons.lang3.StringUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Registry;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -30,49 +31,51 @@ public class WhereToBuyCommand implements CommandExecutor {
 
     private static Map<String, PotionEffectType> buildFriendlyPotionEffectMap() {
         Map<String, PotionEffectType> map = new HashMap<>();
-        map.put("HASTE", PotionEffectType.getByName("FAST_DIGGING"));
-        map.put("MININGFATIGUE", PotionEffectType.getByName("SLOW_DIGGING"));
-        map.put("STRENGTH", PotionEffectType.getByName("INCREASE_DAMAGE"));
-        map.put("INSTANTHEALTH", PotionEffectType.getByName("HEAL"));
-        map.put("INSTANTHARM", PotionEffectType.getByName("HARM"));
-        map.put("JUMPBOOST", PotionEffectType.getByName("JUMP"));
-        map.put("JUMP", PotionEffectType.getByName("JUMP"));
-        map.put("REGENERATION", PotionEffectType.getByName("REGENERATION"));
-        map.put("RESISTANCE", PotionEffectType.getByName("DAMAGE_RESISTANCE"));
-        map.put("FIRERESISTANCE", PotionEffectType.getByName("FIRE_RESISTANCE"));
-        map.put("WATERBREATHING", PotionEffectType.getByName("WATER_BREATHING"));
-        map.put("NIGHTVISION", PotionEffectType.getByName("NIGHT_VISION"));
-        map.put("SLOWFALLING", PotionEffectType.getByName("SLOW_FALLING"));
-        map.put("BADOMEN", PotionEffectType.getByName("BAD_OMEN"));
-        map.put("HEROOFTHEVILLAGE", PotionEffectType.getByName("HERO_OF_THE_VILLAGE"));
-        map.put("CONDUITPOWER", PotionEffectType.getByName("CONDUIT_POWER"));
-        map.put("DOLPHINSGRACE", PotionEffectType.getByName("DOLPHINS_GRACE"));
-        map.put("LUCK", PotionEffectType.getByName("LUCK"));
-        map.put("BADLUCK", PotionEffectType.getByName("UNLUCK"));
-        map.put("ABSORPTION", PotionEffectType.getByName("ABSORPTION"));
-        map.put("INVISIBILITY", PotionEffectType.getByName("INVISIBILITY"));
-        map.put("POISON", PotionEffectType.getByName("POISON"));
-        map.put("SLOWNESS", PotionEffectType.getByName("SLOW"));
-        map.put("SWIFTNESS", PotionEffectType.getByName("SPEED"));
-        map.put("WEAKNESS", PotionEffectType.getByName("WEAKNESS"));
-        map.put("WITHER", PotionEffectType.getByName("WITHER"));
-        map.put("LEVITATION", PotionEffectType.getByName("LEVITATION"));
-        map.put("GLOW", PotionEffectType.getByName("GLOWING"));
-        map.put("BLINDNESS", PotionEffectType.getByName("BLINDNESS"));
-        map.put("OOZING", PotionEffectType.getByName("OOZING"));
-        map.put("INFESTATION", PotionEffectType.getByName("INFESTED"));
-        map.put("WEAVING", PotionEffectType.getByName("WEAVING"));
-        map.put("WINDCHARGING", PotionEffectType.getByName("WIND_CHARGED"));
-        map.put("NAUSEA", PotionEffectType.getByName("CONFUSION"));
-        map.put("CONFUSION", PotionEffectType.getByName("CONFUSION"));
+        map.put("HASTE", PotionEffectType.HASTE);
+        map.put("MININGFATIGUE", PotionEffectType.MINING_FATIGUE);
+        map.put("STRENGTH", PotionEffectType.STRENGTH);
+        map.put("INSTANTHEALTH", PotionEffectType.INSTANT_HEALTH);
+        map.put("INSTANTHARM", PotionEffectType.INSTANT_DAMAGE);
+        map.put("HARM", PotionEffectType.INSTANT_DAMAGE);
+        map.put("JUMPBOOST", PotionEffectType.JUMP_BOOST);
+        map.put("JUMP", PotionEffectType.JUMP_BOOST);
+        map.put("REGENERATION", PotionEffectType.REGENERATION);
+        map.put("RESISTANCE", PotionEffectType.RESISTANCE);
+        map.put("FIRERESISTANCE", PotionEffectType.FIRE_RESISTANCE);
+        map.put("WATERBREATHING", PotionEffectType.WATER_BREATHING);
+        map.put("NIGHTVISION", PotionEffectType.NIGHT_VISION);
+        map.put("SLOWFALLING", PotionEffectType.SLOW_FALLING);
+        map.put("BADOMEN", PotionEffectType.BAD_OMEN);
+        map.put("HEROOFTHEVILLAGE", PotionEffectType.HERO_OF_THE_VILLAGE);
+        map.put("CONDUITPOWER", PotionEffectType.CONDUIT_POWER);
+        map.put("DOLPHINSGRACE", PotionEffectType.DOLPHINS_GRACE);
+        map.put("LUCK", PotionEffectType.LUCK);
+        map.put("BADLUCK", PotionEffectType.UNLUCK);
+        map.put("ABSORPTION", PotionEffectType.ABSORPTION);
+        map.put("INVISIBILITY", PotionEffectType.INVISIBILITY);
+        map.put("POISON", PotionEffectType.POISON);
+        map.put("SLOWNESS", PotionEffectType.SLOWNESS);
+        map.put("SWIFTNESS", PotionEffectType.SPEED);
+        map.put("SPEED", PotionEffectType.SPEED);
+        map.put("WEAKNESS", PotionEffectType.WEAKNESS);
+        map.put("WITHER", PotionEffectType.WITHER);
+        map.put("LEVITATION", PotionEffectType.LEVITATION);
+        map.put("GLOW", PotionEffectType.GLOWING);
+        map.put("BLINDNESS", PotionEffectType.BLINDNESS);
+        map.put("OOZING", PotionEffectType.OOZING);
+        map.put("INFESTATION", PotionEffectType.INFESTED);
+        map.put("WEAVING", PotionEffectType.WEAVING);
+        map.put("WINDCHARGING", PotionEffectType.WIND_CHARGED);
+        map.put("NAUSEA", PotionEffectType.NAUSEA);
+        map.put("CONFUSION", PotionEffectType.NAUSEA);
 
         // Missing Aliases Fixed Below:
-        map.put("HARMING", PotionEffectType.getByName("HARM"));
-        map.put("LEAPING", PotionEffectType.getByName("JUMP"));
-        map.put("REGEN", PotionEffectType.getByName("REGENERATION"));
-        map.put("HEALING", PotionEffectType.getByName("HEAL"));
-        map.put("DECAY", PotionEffectType.getByName("WITHER"));
-        map.put("DULLNESS", PotionEffectType.getByName("SLOW_DIGGING"));
+        map.put("HARMING", PotionEffectType.INSTANT_DAMAGE);
+        map.put("LEAPING", PotionEffectType.JUMP_BOOST);
+        map.put("REGEN", PotionEffectType.REGENERATION);
+        map.put("HEALING", PotionEffectType.INSTANT_HEALTH);
+        map.put("DECAY", PotionEffectType.WITHER);
+        map.put("DULLNESS", PotionEffectType.MINING_FATIGUE);
 
         return map;
     }
@@ -82,10 +85,10 @@ public class WhereToBuyCommand implements CommandExecutor {
         special.put("BINDING_CURSE", "CURSEOFBINDING");
         special.put("VANISHING_CURSE", "CURSEOFVANISHING");
         Map<String, Enchantment> map = new HashMap<>();
-        for (Enchantment ench : Enchantment.values()) {
-            String key = ench.getKey().getKey().toUpperCase();
+        for (Enchantment ench : Registry.ENCHANTMENT) {
+            String key = ench.getKey().getKey().toUpperCase(Locale.ROOT);
             String bookName = special.getOrDefault(key, key.replace("_", ""));
-            map.put(bookName.toLowerCase(), ench);
+            map.put(bookName.toLowerCase(Locale.ROOT), ench);
             if (bookName.equals("CURSEOFBINDING")) map.put("bindingcurse", ench);
             if (bookName.equals("CURSEOFVANISHING")) map.put("vanishingcurse", ench);
         }
@@ -475,13 +478,13 @@ public class WhereToBuyCommand implements CommandExecutor {
     }
 
     private static Enchantment getEnchantmentByName(String name) {
-        String key = name.toLowerCase().replace("_", "").replace(" ", "");
+        String key = name.toLowerCase(Locale.ROOT).replace("_", "").replace(" ", "");
         if (BOOK_NAME_TO_ENCHANTMENT.containsKey(key)) {
             return BOOK_NAME_TO_ENCHANTMENT.get(key);
         }
-        for (Enchantment ench : Enchantment.values()) {
-            String enchKey = ench.getKey().getKey().toLowerCase().replace("_", "").replace(" ", "");
-            if (enchKey.equals(key) || ench.getName().equalsIgnoreCase(name)) {
+        for (Enchantment ench : Registry.ENCHANTMENT) {
+            String enchKey = ench.getKey().getKey().toLowerCase(Locale.ROOT).replace("_", "").replace(" ", "");
+            if (enchKey.equals(key) || ench.getKey().getKey().equalsIgnoreCase(name)) {
                 return ench;
             }
         }
@@ -489,13 +492,12 @@ public class WhereToBuyCommand implements CommandExecutor {
     }
 
     private static PotionEffectType getPotionEffectByName(String name) {
-        String key = name.toUpperCase().replace("_", "").replace(" ", "");
+        String key = name.toUpperCase(Locale.ROOT).replace("_", "").replace(" ", "");
         if (FRIENDLY_POTION_EFFECTS.containsKey(key)) {
             return FRIENDLY_POTION_EFFECTS.get(key);
         }
-        for (PotionEffectType effect : PotionEffectType.values()) {
-            if (effect == null) continue;
-            String effectKey = effect.getName().toUpperCase().replace("_", "").replace(" ", "");
+        for (PotionEffectType effect : Registry.EFFECT) {
+            String effectKey = effect.getKey().getKey().toUpperCase(Locale.ROOT).replace("_", "").replace(" ", "");
             if (effectKey.equals(key)) {
                 return effect;
             }

@@ -49,8 +49,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 public final class FindItemAddOn extends JavaPlugin {
@@ -77,7 +79,7 @@ public final class FindItemAddOn extends JavaPlugin {
     private static boolean qSHikariInstalled = false;
     private static QSApi<QuickShop, Shop> qsApi;
 
-    private static final HashMap<Player, PlayerMenuUtility> playerMenuUtilityMap = new HashMap<>();
+    private static final Map<UUID, PlayerMenuUtility> playerMenuUtilityMap = new ConcurrentHashMap<>();
 
     private CmdExecutorHandler cmdExecutorHandler;
 
@@ -199,6 +201,10 @@ public final class FindItemAddOn extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Clean up active shop highlight BlockDisplays and guide tasks
+        ShopHighlighter.shutdown();
+        playerMenuUtilityMap.clear();
+
         // Unregister PAPI expansion cleanly
         if (papiRegistrar != null) {
             papiRegistrar.unregister();
@@ -270,13 +276,12 @@ public final class FindItemAddOn extends JavaPlugin {
     }
 
     public static PlayerMenuUtility getPlayerMenuUtility(Player p) {
-        PlayerMenuUtility playerMenuUtility;
-        if (playerMenuUtilityMap.containsKey(p)) {
-            return playerMenuUtilityMap.get(p);
-        } else {
-            playerMenuUtility = new PlayerMenuUtility(p);
-            playerMenuUtilityMap.put(p, playerMenuUtility);
-            return playerMenuUtility;
+        return playerMenuUtilityMap.computeIfAbsent(p.getUniqueId(), id -> new PlayerMenuUtility(p));
+    }
+
+    public static void removePlayerMenuUtility(UUID uuid) {
+        if (uuid != null) {
+            playerMenuUtilityMap.remove(uuid);
         }
     }
 

@@ -232,15 +232,39 @@ public class FoundShopsMenu extends PaginatedMenu {
             if (c != null) nearestWarp = c.nearestWarp();
             if (nearestWarp == null) nearestWarp = getNearestWarpInfo(foundShop);
 
-            handleWarpTeleport(player, nearestWarp);
-            Location warpShopLocation = foundShop.getShopLocation();
-            if (warpShopLocation != null) {
-                String colour = HighlightColourManager.getColour(player.getUniqueId());
-                Bukkit.getScheduler().runTaskLater(
-                        FindItemAddOn.getInstance(),
-                        () -> ShopHighlighter.highlightAndGuide(player, warpShopLocation, 600, FindItemAddOn.getInstance(), colour),
-                        30L
-                );
+            boolean validWarp = nearestWarp != null
+                    && !nearestWarp.isEmpty()
+                    && !nearestWarp.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG)
+                    && !nearestWarp.equals(configProvider.NO_WG_REGION_NEAR_SHOP_ERROR_MSG)
+                    && !nearestWarp.equals("Checking...");
+
+            if (validWarp) {
+                Location preWarpLoc = player.getLocation().clone();
+                handleWarpTeleport(player, nearestWarp);
+                Location warpShopLocation = foundShop.getShopLocation();
+                if (warpShopLocation != null && warpShopLocation.getWorld() != null) {
+                    String colour = HighlightColourManager.getColour(player.getUniqueId());
+                    Bukkit.getScheduler().runTaskLater(
+                            FindItemAddOn.getInstance(),
+                            () -> {
+                                if (!player.isOnline()) return;
+                                Location now = player.getLocation();
+                                if (now.getWorld() == null || !now.getWorld().equals(warpShopLocation.getWorld())) return;
+                                // Verify warp actually succeeded (player arrived near shop or moved) and chunk is loaded
+                                boolean moved = !now.getWorld().equals(preWarpLoc.getWorld())
+                                        || now.distanceSquared(preWarpLoc) > 9.0;
+                                double distSqToShop = now.distanceSquared(warpShopLocation);
+                                if (distSqToShop > 160.0 * 160.0) return;
+                                if (!moved && distSqToShop > 128.0 * 128.0) return;
+                                if (!warpShopLocation.getWorld().isChunkLoaded(
+                                        warpShopLocation.getBlockX() >> 4, warpShopLocation.getBlockZ() >> 4)) {
+                                    return;
+                                }
+                                ShopHighlighter.highlightAndGuide(player, warpShopLocation, 600, FindItemAddOn.getInstance(), colour);
+                            },
+                            30L
+                    );
+                }
             }
         }
         handleCustomCommands(player, foundShop.getShopLocation());
@@ -325,6 +349,8 @@ public class FoundShopsMenu extends PaginatedMenu {
             page = 0;
             endIndex = Math.min(maxItemsPerPage, foundShops.size());
         }
+
+        this.index = Math.max(0, endIndex - 1);
 
         List<FoundShopItemModel> pageItemsSafeCopy = new ArrayList<>(foundShops.subList(startIndex, endIndex));
 
@@ -603,8 +629,7 @@ public class FoundShopsMenu extends PaginatedMenu {
     private ItemStack makeItemGlow(ItemStack item) {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            Enchantment durability = org.bukkit.enchantments.Enchantment.getByName("DURABILITY");
-            if (durability != null) meta.addEnchant(durability, 1, true);
+            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             item.setItemMeta(meta);
         }
@@ -786,9 +811,12 @@ public class FoundShopsMenu extends PaginatedMenu {
 
     // --- Navigation Handlers ---
     private void handleMenuClickForNavToNextPage(InventoryClickEvent event) {
-        if (!((index + 1) >= super.playerMenuUtility.getPlayerShopSearchResult().size())) {
+        List<FoundShopItemModel> results = super.playerMenuUtility.getPlayerShopSearchResult();
+        int listSize = (results != null) ? results.size() : 0;
+        int totalPages = Math.max(1, (int) Math.ceil(listSize / (double) MAX_ITEMS_PER_PAGE));
+        if (page + 1 < totalPages) {
             page = page + 1;
-            super.open(super.playerMenuUtility.getPlayerShopSearchResult());
+            super.open(results);
         } else {
             if (!StringUtils.isEmpty(configProvider.SHOP_NAV_LAST_PAGE_ALERT_MSG)) {
                 event.getWhoClicked().sendMessage(ColorTranslator.translateColorCodes(configProvider.PLUGIN_PREFIX + configProvider.SHOP_NAV_LAST_PAGE_ALERT_MSG));
@@ -816,10 +844,12 @@ public class FoundShopsMenu extends PaginatedMenu {
         }
     }
     private void handleLastPageClick(InventoryClickEvent event) {
-        int listSize = super.playerMenuUtility.getPlayerShopSearchResult().size();
-        if (!((index + 1) >= listSize)) {
-            page = Math.max(0, (listSize - 1) / MAX_ITEMS_PER_PAGE);
-            super.open(super.playerMenuUtility.getPlayerShopSearchResult());
+        List<FoundShopItemModel> results = super.playerMenuUtility.getPlayerShopSearchResult();
+        int listSize = (results != null) ? results.size() : 0;
+        int totalPages = Math.max(1, (int) Math.ceil(listSize / (double) MAX_ITEMS_PER_PAGE));
+        if (page + 1 < totalPages) {
+            page = totalPages - 1;
+            super.open(results);
         } else {
             if (!StringUtils.isEmpty(configProvider.SHOP_NAV_LAST_PAGE_ALERT_MSG)) {
                 event.getWhoClicked().sendMessage(ColorTranslator.translateColorCodes(configProvider.PLUGIN_PREFIX + configProvider.SHOP_NAV_LAST_PAGE_ALERT_MSG));

@@ -46,8 +46,11 @@ public class ShopHighlighter implements Listener {
     // BlockDisplay viewRange multiplier: 1.0 = 64 blocks, 4.0 = 256 blocks (full render distance)
     private static final float HIGHLIGHT_VIEW_RANGE = 4.0f;
 
-    // Map Chunk Key -> Set of Display UUIDs for O(1) chunk unloading cleanup
-    private static final Map<Long, Set<UUID>> chunkHighlightMap = new HashMap<>();
+    private record ChunkKey(UUID worldUid, int x, int z) {}
+
+    // Map World+Chunk Key -> Set of active Display entities for O(1) chunk unloading and shutdown cleanup
+    private static final Map<ChunkKey, Set<BlockDisplay>> chunkHighlightMap = new ConcurrentHashMap<>();
+    private static final Set<BukkitTask> activeHighlightTasks = ConcurrentHashMap.newKeySet();
 
     // Active per-player guidance task (1 active guide per player)
     private static final Map<UUID, BukkitTask> activeGuides = new ConcurrentHashMap<>();
@@ -104,6 +107,29 @@ public class ShopHighlighter implements Listener {
         }
     }
 
+    public static void shutdown() {
+        for (UUID uuid : new ArrayList<>(activeGuides.keySet())) {
+            cancelGuide(uuid);
+        }
+        activeGuides.clear();
+
+        for (BukkitTask task : new ArrayList<>(activeHighlightTasks)) {
+            if (task != null && !task.isCancelled()) {
+                task.cancel();
+            }
+        }
+        activeHighlightTasks.clear();
+
+        for (Set<BlockDisplay> displays : chunkHighlightMap.values()) {
+            for (BlockDisplay d : new ArrayList<>(displays)) {
+                if (d != null && !d.isDead()) {
+                    d.remove();
+                }
+            }
+        }
+        chunkHighlightMap.clear();
+    }
+
     public static void highlightAndGuide(Player player, Location location, int durationTicks, Plugin plugin, String colour) {
         highlightShop(location, durationTicks, plugin, colour);
         if (player != null && location != null) {
@@ -112,9 +138,15 @@ public class ShopHighlighter implements Listener {
     }
 
     public static void highlightShop(Location location, int durationTicks, Plugin plugin, String colour) {
+        if (location == null || location.getWorld() == null) return;
         new BukkitRunnable() {
             @Override
             public void run() {
+                if (location.getWorld() == null) return;
+                // Never force-load distant unloaded chunks
+                if (!location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4)) {
+                    return;
+                }
                 Set<Location> chestLocations = getChestLocations(location);
                 for (Location chestLoc : chestLocations) {
                     spawnHighlight(chestLoc, durationTicks, colour);
@@ -276,7 +308,10 @@ public class ShopHighlighter implements Listener {
     }
 
     private static void spawnHighlight(Location blockLocation, int durationTicks, String colour) {
-        if (blockLocation.getWorld() == null) return;
+        if (blockLocation == null || blockLocation.getWorld() == null) return;
+        if (!blockLocation.getWorld().isChunkLoaded(blockLocation.getBlockX() >> 4, blockLocation.getBlockZ() >> 4)) {
+            return;
+        }
 
         Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
 
@@ -289,13 +324,25 @@ public class ShopHighlighter implements Listener {
         boolean isRainbow = "RAINBOW".equalsIgnoreCase(colour);
         Color initialColor = isRainbow ? RAINBOW_COLORS.get(0) : getGlowColor(colour);
 
-        // Use a SOLID opaque WHITE_CONCRETE BlockDisplay tucked just inside the container:
-        // - Completely hidden inside the barrel/chest when viewed up close (no visual clutter on signs/textures!)
-        // - Because it's solid opaque, Minecraft's glow shader renders a BOLD, BRIGHT, FULL-BLOCK silhouette
-        //   visible through EVERY wall from up to 256 blocks away (viewRange = 4.0)!
+        // Use a SOLID opaque WHITE_CONCRETE BlockDisplay tucked cleanly INSIDE the container:
+        // Chest bounding box is 14/16 (0.875) wide on X/Z (0.0625..0.9375) and 14/16 (0.875) tall on Y (0.0..0.875).
+        // Using offsetY = 0.008f and scaleY = 0.855f keeps Y inside 0.008..0.863 so it never protrudes above the lid!
         Material blockType = blockLocation.getBlock().getType();
-        float scale = isChestLike(blockType) ? 0.86f : 0.996f;
-        float offset = (1.0f - scale) / 2.0f;
+        final float scaleXZ;
+        final float scaleY;
+        final float offsetXZ;
+        final float offsetY;
+        if (isChestLike(blockType)) {
+            scaleXZ = 0.86f;
+            scaleY = 0.855f;
+            offsetXZ = (1.0f - scaleXZ) / 2.0f;
+            offsetY = 0.008f;
+        } else {
+            scaleXZ = 0.996f;
+            scaleY = 0.996f;
+            offsetXZ = (1.0f - scaleXZ) / 2.0f;
+            offsetY = offsetXZ;
+        }
 
         Location spawnLoc = blockLocation.getBlock().getLocation();
         spawnLoc.setYaw(0f);
@@ -304,9 +351,9 @@ public class ShopHighlighter implements Listener {
         BlockDisplay display = blockLocation.getWorld().spawn(spawnLoc, BlockDisplay.class, d -> {
             d.setBlock(Material.WHITE_CONCRETE.createBlockData());
             d.setTransformation(new Transformation(
-                    new Vector3f(offset, offset, offset),
+                    new Vector3f(offsetXZ, offsetY, offsetXZ),
                     new AxisAngle4f(),
-                    new Vector3f(scale, scale, scale),
+                    new Vector3f(scaleXZ, scaleY, scaleXZ),
                     new AxisAngle4f()
             ));
             d.setGlowing(true);
@@ -317,62 +364,73 @@ public class ShopHighlighter implements Listener {
             d.getPersistentDataContainer().set(namespacedKey, PersistentDataType.BYTE, (byte) 1);
         });
 
-        long chunkKey = getChunkKey(display.getLocation().getChunk());
-        chunkHighlightMap.computeIfAbsent(chunkKey, k -> new HashSet<>()).add(display.getUniqueId());
+        ChunkKey chunkKey = getChunkKey(display.getLocation().getChunk());
+        chunkHighlightMap.computeIfAbsent(chunkKey, k -> ConcurrentHashMap.newKeySet()).add(display);
 
         if (isRainbow) {
             handleRainbow(display, durationTicks, chunkKey);
         } else {
-            new BukkitRunnable() {
+            final BukkitTask[] holder = new BukkitTask[1];
+            holder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeHighlightTasks.remove(holder[0]);
                     removeHighlightSafe(display, chunkKey);
                 }
             }.runTaskLater(pluginInstance, durationTicks);
+            activeHighlightTasks.add(holder[0]);
         }
     }
 
-    private static void handleRainbow(BlockDisplay display, int duration, long chunkKey) {
+    private static void handleRainbow(BlockDisplay display, int duration, ChunkKey chunkKey) {
         final int[] index = {0};
 
-        BukkitRunnable rainbowTask = new BukkitRunnable() {
+        final BukkitTask[] rainbowHolder = new BukkitTask[1];
+        rainbowHolder[0] = new BukkitRunnable() {
             @Override
             public void run() {
                 if (!display.isValid() || display.isDead()) {
+                    activeHighlightTasks.remove(rainbowHolder[0]);
                     this.cancel();
                     return;
                 }
                 display.setGlowColorOverride(RAINBOW_COLORS.get(index[0]));
                 index[0] = (index[0] + 1) % RAINBOW_COLORS.size();
             }
-        };
-        rainbowTask.runTaskTimer(pluginInstance, 0, 10);
+        }.runTaskTimer(pluginInstance, 0, 10);
+        activeHighlightTasks.add(rainbowHolder[0]);
 
-        new BukkitRunnable() {
+        final BukkitTask[] endHolder = new BukkitTask[1];
+        endHolder[0] = new BukkitRunnable() {
             @Override
             public void run() {
-                rainbowTask.cancel();
+                if (rainbowHolder[0] != null) {
+                    rainbowHolder[0].cancel();
+                    activeHighlightTasks.remove(rainbowHolder[0]);
+                }
+                activeHighlightTasks.remove(endHolder[0]);
                 removeHighlightSafe(display, chunkKey);
             }
         }.runTaskLater(pluginInstance, duration);
+        activeHighlightTasks.add(endHolder[0]);
     }
 
-    private static void removeHighlightSafe(Entity entity, long chunkKey) {
+    private static void removeHighlightSafe(BlockDisplay entity, ChunkKey chunkKey) {
         if (entity != null && !entity.isDead()) {
             entity.remove();
         }
 
         if (entity != null) {
-            Set<UUID> chunkSet = chunkHighlightMap.get(chunkKey);
+            Set<BlockDisplay> chunkSet = chunkHighlightMap.get(chunkKey);
             if (chunkSet != null) {
-                chunkSet.remove(entity.getUniqueId());
+                chunkSet.remove(entity);
                 if (chunkSet.isEmpty()) chunkHighlightMap.remove(chunkKey);
             }
         }
     }
 
-    private static long getChunkKey(Chunk chunk) {
-        return (long) chunk.getX() << 32 | (chunk.getZ() & 0xFFFFFFFFL);
+    private static ChunkKey getChunkKey(Chunk chunk) {
+        return new ChunkKey(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
     }
 
     @EventHandler
@@ -382,8 +440,13 @@ public class ShopHighlighter implements Listener {
 
     @EventHandler
     public void onChunkUnload(ChunkUnloadEvent event) {
-        long key = getChunkKey(event.getChunk());
-        chunkHighlightMap.remove(key);
+        ChunkKey key = getChunkKey(event.getChunk());
+        Set<BlockDisplay> tracked = chunkHighlightMap.remove(key);
+        if (tracked != null) {
+            for (BlockDisplay d : tracked) {
+                if (d != null && !d.isDead()) d.remove();
+            }
+        }
         for (Entity entity : event.getChunk().getEntities()) {
             if ((entity instanceof BlockDisplay || entity instanceof Shulker)
                     && entity.getPersistentDataContainer().has(namespacedKey, PersistentDataType.BYTE)) {

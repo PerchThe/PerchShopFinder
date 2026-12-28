@@ -16,6 +16,11 @@ public class ExcludedWarpsUtil {
 
     private static String normalize(String s) {
         if (s == null) return "";
+        return s.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String legacyNormalize(String s) {
+        if (s == null) return "";
         return NON_ALNUM.matcher(s).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
@@ -52,15 +57,19 @@ public class ExcludedWarpsUtil {
         List<String> list = config.getStringList("excluded-warps");
         Set<String> keys = new HashSet<>();
         for (String s : list) {
-            keys.add(normalize(s));
+            if (s != null && !s.isBlank()) {
+                keys.add(normalize(s));
+            }
         }
         return keys;
     }
 
     public static boolean isExcluded(String warpName) {
-        if (config == null) return false;
-        String key = normalize(warpName);
-        return getExcludedWarps().contains(key);
+        if (config == null || warpName == null) return false;
+        String exactKey = normalize(warpName);
+        String legacyKey = legacyNormalize(warpName);
+        Set<String> excluded = getExcludedWarps();
+        return excluded.contains(exactKey) || excluded.contains(legacyKey);
     }
 
     public static void addExcludedWarp(String warpName) {
@@ -78,10 +87,12 @@ public class ExcludedWarpsUtil {
     public static void removeExcludedWarp(String warpName) {
         if (config == null) return;
         String key = normalize(warpName);
+        String legacyKey = legacyNormalize(warpName);
         if (key.isEmpty()) return;
 
         Set<String> warps = getExcludedWarps();
-        if (warps.remove(key)) {
+        boolean removed = warps.remove(key) | warps.remove(legacyKey);
+        if (removed) {
             config.set("excluded-warps", new ArrayList<>(warps));
             save();
         }
