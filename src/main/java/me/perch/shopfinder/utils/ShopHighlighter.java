@@ -74,6 +74,30 @@ public class ShopHighlighter implements Listener {
             Color.fromRGB(0xFF55FF)
     );
 
+    private static final List<String> RAINBOW_CODES = List.of(
+            "§c", "§6", "§e", "§a", "§b", "§9", "§d"
+    );
+
+    private static final Map<String, String> COLOUR_CODES = Map.ofEntries(
+            Map.entry("BLACK", "§0"),
+            Map.entry("DARK_BLUE", "§1"),
+            Map.entry("DARK_GREEN", "§2"),
+            Map.entry("DARK_AQUA", "§3"),
+            Map.entry("DARK_RED", "§4"),
+            Map.entry("DARK_PURPLE", "§5"),
+            Map.entry("GOLD", "§6"),
+            Map.entry("ORANGE", "§6"),
+            Map.entry("GRAY", "§7"),
+            Map.entry("DARK_GRAY", "§8"),
+            Map.entry("BLUE", "§9"),
+            Map.entry("GREEN", "§a"),
+            Map.entry("AQUA", "§b"),
+            Map.entry("RED", "§c"),
+            Map.entry("LIGHT_PURPLE", "§d"),
+            Map.entry("YELLOW", "§e"),
+            Map.entry("WHITE", "§f")
+    );
+
     private static final Map<String, Color> COLOUR_RGB = Map.ofEntries(
             Map.entry("BLACK", Color.fromRGB(0x000000)),
             Map.entry("DARK_BLUE", Color.fromRGB(0x0000AA)),
@@ -178,6 +202,7 @@ public class ShopHighlighter implements Listener {
         Location target = shopLocation.getBlock().getLocation().add(0.5, 0.5, 0.5);
         boolean isRainbow = "RAINBOW".equalsIgnoreCase(colour);
         Color fixedColor = getGlowColor(colour);
+        String fixedCode = getLegacyCode(colour);
 
         BukkitTask task = new BukkitRunnable() {
             private int elapsedTicks = 0;
@@ -197,6 +222,10 @@ public class ShopHighlighter implements Listener {
                     return;
                 }
 
+                String accent = isRainbow
+                        ? RAINBOW_CODES.get(colorIdx % RAINBOW_CODES.size())
+                        : fixedCode;
+
                 double dist = pLoc.distance(target);
                 if (dist > MAX_GUIDE_DISTANCE) {
                     p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
@@ -204,24 +233,24 @@ public class ShopHighlighter implements Listener {
                     return;
                 }
                 if (dist <= 3.5) {
-                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText("§a✔"));
+                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(accent + "✔"));
                     p.playSound(pLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
                     cancelGuide(uuid);
                     return;
                 }
 
-                // 1. Minimal directions-only actionbar (no prefix)
+                // 1. Minimal directions-only actionbar matched to player's highlight colour
                 String arrow = computeDirectionArrow(pLoc, target);
                 int blocksAway = (int) Math.round(dist);
                 int dy = (int) Math.round(target.getY() - pLoc.getY());
                 String vertHint = "";
                 if (dy >= 3) {
-                    vertHint = " §8· §a▲" + dy;
+                    vertHint = " §8· " + accent + "▲" + dy;
                 } else if (dy <= -3) {
-                    vertHint = " §8· §e▼" + Math.abs(dy);
+                    vertHint = " §8· " + accent + "▼" + Math.abs(dy);
                 }
                 p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                        TextComponent.fromLegacyText("§a" + arrow + " §f" + blocksAway + "m" + vertHint));
+                        TextComponent.fromLegacyText(accent + arrow + " §f" + blocksAway + "m" + vertHint));
 
                 // 2. Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
                 if (elapsedTicks % 10 == 0) {
@@ -518,6 +547,13 @@ public class ShopHighlighter implements Listener {
 
     private static Color getGlowColor(String colour) {
         if (colour == null) return COLOUR_RGB.get("YELLOW");
-        return COLOUR_RGB.getOrDefault(colour.toUpperCase(Locale.ROOT), COLOUR_RGB.get("YELLOW"));
+        String upper = colour.toUpperCase(Locale.ROOT);
+        if (upper.equals("ORANGE")) upper = "GOLD";
+        return COLOUR_RGB.getOrDefault(upper, COLOUR_RGB.get("YELLOW"));
+    }
+
+    private static String getLegacyCode(String colour) {
+        if (colour == null) return "§e";
+        return COLOUR_CODES.getOrDefault(colour.toUpperCase(Locale.ROOT), "§e");
     }
 }
