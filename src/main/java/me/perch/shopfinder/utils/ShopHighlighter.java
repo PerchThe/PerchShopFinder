@@ -1,5 +1,7 @@
 package me.perch.shopfinder.utils;
 
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Color;
@@ -197,16 +199,31 @@ public class ShopHighlighter implements Listener {
 
                 double dist = pLoc.distance(target);
                 if (dist > MAX_GUIDE_DISTANCE) {
+                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
                     cancelGuide(uuid);
                     return;
                 }
                 if (dist <= 3.5) {
+                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText("§a✔"));
                     p.playSound(pLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
                     cancelGuide(uuid);
                     return;
                 }
 
-                // Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
+                // 1. Minimal directions-only actionbar (no prefix)
+                String arrow = computeDirectionArrow(pLoc, target);
+                int blocksAway = (int) Math.round(dist);
+                int dy = (int) Math.round(target.getY() - pLoc.getY());
+                String vertHint = "";
+                if (dy >= 3) {
+                    vertHint = " §8· §a▲" + dy;
+                } else if (dy <= -3) {
+                    vertHint = " §8· §e▼" + Math.abs(dy);
+                }
+                p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                        TextComponent.fromLegacyText("§a" + arrow + " §f" + blocksAway + "m" + vertHint));
+
+                // 2. Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
                 if (elapsedTicks % 10 == 0) {
                     Color c = isRainbow ? RAINBOW_COLORS.get(colorIdx++ % RAINBOW_COLORS.size()) : fixedColor;
 
@@ -244,6 +261,26 @@ public class ShopHighlighter implements Listener {
         if (prev != null && prev.task() != null && !prev.task().isCancelled()) {
             prev.task().cancel();
         }
+    }
+
+    private static String computeDirectionArrow(Location from, Location to) {
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        if (dx * dx + dz * dz < 1.0) {
+            return (to.getY() >= from.getY()) ? "▲" : "▼";
+        }
+        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double rel = (targetYaw - from.getYaw()) % 360.0;
+        if (rel < 0) rel += 360.0;
+
+        if (rel < 22.5 || rel >= 337.5) return "⬆";
+        if (rel < 67.5) return "↗";
+        if (rel < 112.5) return "➡";
+        if (rel < 157.5) return "↘";
+        if (rel < 202.5) return "⬇";
+        if (rel < 247.5) return "↙";
+        if (rel < 292.5) return "⬅";
+        return "↖";
     }
 
     private static Set<Location> getChestLocations(Location location) {
@@ -410,12 +447,20 @@ public class ShopHighlighter implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
-        cancelGuide(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (activeGuides.containsKey(uuid)) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
-        cancelGuide(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (activeGuides.containsKey(uuid)) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -430,6 +475,7 @@ public class ShopHighlighter implements Listener {
         if (to == null || to.getWorld() == null || target == null || target.getWorld() == null
                 || !to.getWorld().equals(target.getWorld())) {
             cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
             return;
         }
 
@@ -439,6 +485,7 @@ public class ShopHighlighter implements Listener {
         boolean teleportedAwayLocally = sameFromWorld && to.distanceSquared(from) > 100.0 && toDist > 10.0;
         if (toDist > MAX_GUIDE_DISTANCE || toDist > fromDist + 16.0 || teleportedAwayLocally) {
             cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
         }
     }
 
