@@ -155,7 +155,9 @@ public final class FindItemAddOn extends JavaPlugin {
 
         getCommand("wheretobuy").setExecutor(new WhereToBuyCommand());
         getCommand("wheretobuy").setTabCompleter(new ShopSearchTabCompleter());
-        getCommand("highlightcolour").setExecutor(new HighlightColourCommand());
+        HighlightColourCommand hcCmd = new HighlightColourCommand();
+        getCommand("highlightcolour").setExecutor(hcCmd);
+        getCommand("highlightcolour").setTabCompleter(hcCmd);
         getCommand("wheretoget").setExecutor(new WhereToGetCommand());
         getCommand("wheretoget").setTabCompleter(new ShopSearchTabCompleter());
         getCommand("excludewarp").setExecutor(new ExcludeWarpCommand());

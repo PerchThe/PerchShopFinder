@@ -549,6 +549,9 @@ public class ShopHighlighter implements Listener {
 
     private static Color getGlowColor(String colour) {
         if (colour == null) return COLOUR_RGB.get("EVERGREEN");
+        if (HighlightColourManager.isHex(colour)) {
+            return HighlightColourManager.hexToBukkitColor(colour);
+        }
         String upper = colour.toUpperCase(Locale.ROOT);
         if (upper.equals("ORANGE")) upper = "GOLD";
         return COLOUR_RGB.getOrDefault(upper, COLOUR_RGB.get("EVERGREEN"));
@@ -556,6 +559,9 @@ public class ShopHighlighter implements Listener {
 
     private static String getLegacyCode(String colour) {
         if (colour == null) return "§x§4§8§a§b§7§6";
+        if (HighlightColourManager.isHex(colour)) {
+            return HighlightColourManager.hexToLegacy(colour);
+        }
         return COLOUR_CODES.getOrDefault(colour.toUpperCase(Locale.ROOT), "§x§4§8§a§b§7§6");
     }
 }

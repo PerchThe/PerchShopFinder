@@ -52,4 +52,44 @@ public class HighlightColourManager {
             Bukkit.getLogger().warning("Could not save highlight_colours.yml!");
         }
     }
+
+    /**
+     * Normalizes a custom hex input ("#ff69b4" or "&#ff69b4") to uppercase "#RRGGBB", or null if invalid.
+     */
+    public static String parseHex(String input) {
+        if (input == null) return null;
+        String s = input.trim();
+        if (s.startsWith("&#")) s = s.substring(2);
+        else if (s.startsWith("#")) s = s.substring(1);
+        else return null;
+        if (s.length() != 6) return null;
+        for (int i = 0; i < 6; i++) {
+            char c = s.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) return null;
+        }
+        return "#" + s.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    public static boolean isHex(String colour) {
+        return parseHex(colour) != null;
+    }
+
+    public static org.bukkit.Color hexToBukkitColor(String hex) {
+        String norm = parseHex(hex);
+        if (norm == null) return org.bukkit.Color.fromRGB(0x48AB76);
+        int rgb = Integer.parseInt(norm.substring(1), 16);
+        return org.bukkit.Color.fromRGB(rgb);
+    }
+
+    public static String hexToLegacy(String hex) {
+        String norm = parseHex(hex);
+        if (norm == null) return "§x§4§8§A§B§7§6";
+        String digits = norm.substring(1);
+        StringBuilder sb = new StringBuilder("§x");
+        for (int i = 0; i < 6; i++) {
+            sb.append('§').append(digits.charAt(i));
+        }
+        return sb.toString();
+    }
 }

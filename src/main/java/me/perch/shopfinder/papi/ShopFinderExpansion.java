@@ -60,8 +60,16 @@ public class ShopFinderExpansion extends PlaceholderExpansion {
     public String onRequest(OfflinePlayer player, String params) {
         if (player == null) return "";
         String stored = HighlightColourManager.getColour(player.getUniqueId());
-        String norm = normalize(stored);                 // e.g. "DARK_PURPLE", "GOLD", "RAINBOW"
         String key  = params == null ? "" : params.toLowerCase(Locale.ROOT);
+        String parsedHex = HighlightColourManager.parseHex(stored);
+        if (parsedHex != null) {
+            return switch (key) {
+                case "colour_raw", "color_raw" -> parsedHex.toLowerCase(Locale.ROOT);
+                case "colour", "color" -> HighlightColourManager.hexToLegacy(parsedHex) + parsedHex + "§r";
+                default -> "";
+            };
+        }
+        String norm = normalize(stored);                 // e.g. "DARK_PURPLE", "GOLD", "RAINBOW"
 
         switch (key) {
             // %perchshopfinder_colour_raw%
