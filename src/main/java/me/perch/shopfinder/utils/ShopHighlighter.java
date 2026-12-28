@@ -207,25 +207,25 @@ public class ShopHighlighter implements Listener {
                 }
                 if (dist <= 3.5) {
                     p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                            TextComponent.fromLegacyText("§a✔ §fYou arrived at the shop!"));
+                            TextComponent.fromLegacyText("§a✔"));
                     p.playSound(pLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
                     cancelGuide(uuid);
                     return;
                 }
 
-                // 1. Live Action Bar directional arrow + distance + vertical hint
+                // 1. Minimal Action Bar directional arrow + distance + vertical hint
                 String arrow = computeDirectionArrow(pLoc, target);
                 int blocksAway = (int) Math.round(dist);
                 int dy = (int) Math.round(target.getY() - pLoc.getY());
                 String vertHint = "";
                 if (dy >= 3) {
-                    vertHint = " §7(§a▲ " + dy + " up§7)";
+                    vertHint = " §8· §a▲" + dy;
                 } else if (dy <= -3) {
-                    vertHint = " §7(§e▼ " + Math.abs(dy) + " down§7)";
+                    vertHint = " §8· §e▼" + Math.abs(dy);
                 }
 
                 p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                        TextComponent.fromLegacyText("§aShop §8» §f" + arrow + " §a" + blocksAway + "m" + vertHint));
+                        TextComponent.fromLegacyText("§a" + arrow + " §f" + blocksAway + "m" + vertHint));
 
                 // 2. Per-player glowing particle trail + shop beacon pulse every 10 ticks
                 if (elapsedTicks % 10 == 0 && ShopParticlePreferenceManager.isEnabled(uuid)) {
