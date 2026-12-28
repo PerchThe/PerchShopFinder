@@ -24,7 +24,6 @@ import me.perch.shopfinder.quickshop.QSApi;
 import me.perch.shopfinder.quickshop.impl.QSHikariAPIHandler;
 import me.perch.shopfinder.scheduledtasks.Task15MinInterval;
 import me.perch.shopfinder.utils.HighlightColourManager;
-import me.perch.shopfinder.utils.ShopParticlePreferenceManager;
 import me.perch.shopfinder.utils.enums.PlayerPermsEnum;
 import me.perch.shopfinder.utils.json.ShopSearchActivityStorageUtil;
 import me.perch.shopfinder.utils.log.Logger;
@@ -131,7 +130,6 @@ public final class FindItemAddOn extends JavaPlugin {
         migrateLegacyDataFolder("PerchShopFinder");
         // Data & managers
         HighlightColourManager.init(getDataFolder());
-        ShopParticlePreferenceManager.init(getDataFolder());
         ExcludedWarpsUtil.init(this);
 
         // Register Bukkit listeners
@@ -158,9 +156,6 @@ public final class FindItemAddOn extends JavaPlugin {
         getCommand("wheretobuy").setExecutor(new WhereToBuyCommand());
         getCommand("wheretobuy").setTabCompleter(new ShopSearchTabCompleter());
         getCommand("highlightcolour").setExecutor(new HighlightColourCommand());
-        ShopParticlesCommand shopParticlesCommand = new ShopParticlesCommand();
-        getCommand("shopparticles").setExecutor(shopParticlesCommand);
-        getCommand("shopparticles").setTabCompleter(shopParticlesCommand);
         getCommand("wheretoget").setExecutor(new WhereToGetCommand());
         getCommand("wheretoget").setTabCompleter(new ShopSearchTabCompleter());
         getCommand("excludewarp").setExecutor(new ExcludeWarpCommand());

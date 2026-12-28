@@ -1,7 +1,5 @@
 package me.perch.shopfinder.utils;
 
-import net.md_5.bungee.api.ChatMessageType;
-import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Color;
@@ -166,10 +164,8 @@ public class ShopHighlighter implements Listener {
     }
 
     /**
-     * Guides a single player toward the highlighted shop with:
-     * - Live actionbar 8-way directional arrow + distance + vertical hint
-     * - Per-player colored glowing particle trail leading from the player to the shop
-     * Automatically ends when the player arrives within 3.5 blocks, switches worlds, or time runs out.
+     * Guides a single player toward the highlighted shop with sleek per-player Particle.TRAIL wisps.
+     * Automatically ends when the player arrives within 3.5 blocks, teleports away, switches worlds, or time runs out.
      */
     public static void guidePlayerToShop(Player player, Location shopLocation, int durationTicks, Plugin plugin, String colour) {
         if (player == null || shopLocation == null || shopLocation.getWorld() == null) return;
@@ -201,34 +197,17 @@ public class ShopHighlighter implements Listener {
 
                 double dist = pLoc.distance(target);
                 if (dist > MAX_GUIDE_DISTANCE) {
-                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
                     cancelGuide(uuid);
                     return;
                 }
                 if (dist <= 3.5) {
-                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                            TextComponent.fromLegacyText("§a✔"));
                     p.playSound(pLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
                     cancelGuide(uuid);
                     return;
                 }
 
-                // 1. Minimal Action Bar directional arrow + distance + vertical hint
-                String arrow = computeDirectionArrow(pLoc, target);
-                int blocksAway = (int) Math.round(dist);
-                int dy = (int) Math.round(target.getY() - pLoc.getY());
-                String vertHint = "";
-                if (dy >= 3) {
-                    vertHint = " §8· §a▲" + dy;
-                } else if (dy <= -3) {
-                    vertHint = " §8· §e▼" + Math.abs(dy);
-                }
-
-                p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                        TextComponent.fromLegacyText("§a" + arrow + " §f" + blocksAway + "m" + vertHint));
-
-                // 2. Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
-                if (elapsedTicks % 10 == 0 && ShopParticlePreferenceManager.isEnabled(uuid)) {
+                // Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
+                if (elapsedTicks % 10 == 0) {
                     Color c = isRainbow ? RAINBOW_COLORS.get(colorIdx++ % RAINBOW_COLORS.size()) : fixedColor;
 
                     Location startOrigin = p.getEyeLocation().clone().subtract(0, 0.55, 0);
@@ -265,27 +244,6 @@ public class ShopHighlighter implements Listener {
         if (prev != null && prev.task() != null && !prev.task().isCancelled()) {
             prev.task().cancel();
         }
-    }
-
-    private static String computeDirectionArrow(Location from, Location to) {
-        double dx = to.getX() - from.getX();
-        double dz = to.getZ() - from.getZ();
-        if (dx * dx + dz * dz < 1.0) {
-            return (to.getY() >= from.getY()) ? "▲" : "▼";
-        }
-        // Bukkit yaw: 0 = +Z (south), 90 = -X (west), 180 = -Z (north), 270 = +X (east)
-        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
-        double rel = (targetYaw - from.getYaw()) % 360.0;
-        if (rel < 0) rel += 360.0;
-
-        if (rel < 22.5 || rel >= 337.5) return "⬆";
-        if (rel < 67.5) return "↗";
-        if (rel < 112.5) return "➡";
-        if (rel < 157.5) return "↘";
-        if (rel < 202.5) return "⬇";
-        if (rel < 247.5) return "↙";
-        if (rel < 292.5) return "⬅";
-        return "↖";
     }
 
     private static Set<Location> getChestLocations(Location location) {
@@ -452,20 +410,12 @@ public class ShopHighlighter implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
-        if (activeGuides.containsKey(uuid)) {
-            cancelGuide(uuid);
-            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
-        }
+        cancelGuide(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
-        if (activeGuides.containsKey(uuid)) {
-            cancelGuide(uuid);
-            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
-        }
+        cancelGuide(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -480,7 +430,6 @@ public class ShopHighlighter implements Listener {
         if (to == null || to.getWorld() == null || target == null || target.getWorld() == null
                 || !to.getWorld().equals(target.getWorld())) {
             cancelGuide(uuid);
-            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
             return;
         }
 
@@ -490,7 +439,6 @@ public class ShopHighlighter implements Listener {
         boolean teleportedAwayLocally = sameFromWorld && to.distanceSquared(from) > 100.0 && toDist > 10.0;
         if (toDist > MAX_GUIDE_DISTANCE || toDist > fromDist + 16.0 || teleportedAwayLocally) {
             cancelGuide(uuid);
-            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
         }
     }
 

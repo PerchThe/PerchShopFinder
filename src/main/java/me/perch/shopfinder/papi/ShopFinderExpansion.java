@@ -2,7 +2,6 @@ package me.perch.shopfinder.papi;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import me.perch.shopfinder.utils.HighlightColourManager;
-import me.perch.shopfinder.utils.ShopParticlePreferenceManager;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -78,15 +77,6 @@ public class ShopFinderExpansion extends PlaceholderExpansion {
                 }
                 String code = LEGACY.getOrDefault(norm, "§e"); // default YELLOW
                 return code + toDisplayName(norm) + "§r";
-
-            // %perchshopfinder_particles% / %perchshopfinder_particles_status%
-            case "particles":
-            case "particles_status":
-                return ShopParticlePreferenceManager.isEnabled(player.getUniqueId()) ? "ON" : "OFF";
-
-            // %perchshopfinder_particles_enabled%
-            case "particles_enabled":
-                return String.valueOf(ShopParticlePreferenceManager.isEnabled(player.getUniqueId()));
 
             default:
                 return "";
