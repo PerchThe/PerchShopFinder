@@ -151,6 +151,7 @@ public final class FindItemAddOn extends JavaPlugin {
         // Commands
         this.cmdExecutorHandler = new CmdExecutorHandler();
         getCommand("outofstock").setExecutor(new OutOfStockCommand(cmdExecutorHandler));
+        getCommand("shopvalue").setExecutor(new ShopValueCommand());
         initCommands();
 
         getCommand("wheretobuy").setExecutor(new WhereToBuyCommand());

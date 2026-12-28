@@ -54,6 +54,10 @@ commands:
     usage: /outofstock
     permission: finditemaddon.oos
     aliases: [ oos ]
+  shopvalue:
+    description: Shows the total value of all your chest shops
+    usage: /shopvalue
+    aliases: [ sv, myshopsvalue ]
   excludewarp:
     description: Exclude your warp from all wtb searches
     usage: /excludewarp <warpname>
