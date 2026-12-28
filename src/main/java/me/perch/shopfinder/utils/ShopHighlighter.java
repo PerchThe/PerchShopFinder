@@ -227,28 +227,29 @@ public class ShopHighlighter implements Listener {
                 p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
                         TextComponent.fromLegacyText("§a" + arrow + " §f" + blocksAway + "m" + vertHint));
 
-                // 2. Per-player glowing particle trail + shop beacon pulse every 10 ticks
+                // 2. Per-player sleek gliding trail particles (Particle.TRAIL) every 10 ticks
                 if (elapsedTicks % 10 == 0 && ShopParticlePreferenceManager.isEnabled(uuid)) {
                     Color c = isRainbow ? RAINBOW_COLORS.get(colorIdx++ % RAINBOW_COLORS.size()) : fixedColor;
-                    Particle.DustOptions dust = new Particle.DustOptions(c, 1.35f);
 
-                    Location eyeStart = p.getEyeLocation().clone().subtract(0, 0.35, 0);
-                    Vector dir = target.toVector().subtract(eyeStart.toVector());
+                    Location startOrigin = p.getEyeLocation().clone().subtract(0, 0.55, 0);
+                    Vector dir = target.toVector().subtract(startOrigin.toVector());
                     double len = dir.length();
-                    if (len > 1.5) {
+                    if (len > 3.0) {
                         Vector step = dir.clone().normalize();
-                        double maxTrail = Math.min(len - 0.5, 12.0);
-                        for (double d = 2.0; d <= maxTrail; d += 1.5) {
-                            Location pt = eyeStart.clone().add(step.clone().multiply(d));
-                            p.spawnParticle(Particle.DUST, pt, 2, 0.08, 0.08, 0.08, 0, dust);
-                        }
+                        Location trailStart = startOrigin.clone().add(step.clone().multiply(2.2));
+                        double segmentLen = Math.min(len - 2.2, 16.0);
+                        Location trailEnd = trailStart.clone().add(step.clone().multiply(segmentLen));
+                        int travelTicks = Math.max(12, Math.min(26, (int) Math.round(segmentLen * 1.4)));
+                        Particle.Trail trail = new Particle.Trail(trailEnd, c, travelTicks);
+                        p.spawnParticle(Particle.TRAIL, trailStart, 2, 0.08, 0.05, 0.08, 0.0, trail);
                     }
 
-                    // Vertical beacon column above the shop so it's unmistakable across a room
+                    // Subtle upward wisp above the shop chest
                     if (dist <= 64.0) {
-                        for (double y = 0.6; y <= 3.0; y += 0.6) {
-                            p.spawnParticle(Particle.DUST, target.clone().add(0, y, 0), 2, 0.15, 0.05, 0.15, 0, dust);
-                        }
+                        Location wispStart = target.clone().add(0, 0.55, 0);
+                        Location wispEnd = target.clone().add(0, 2.1, 0);
+                        Particle.Trail shopWisp = new Particle.Trail(wispEnd, c, 18);
+                        p.spawnParticle(Particle.TRAIL, wispStart, 1, 0.12, 0.05, 0.12, 0.0, shopWisp);
                     }
                 }
 
