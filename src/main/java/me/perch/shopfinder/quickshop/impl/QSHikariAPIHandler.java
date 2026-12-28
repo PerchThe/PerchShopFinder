@@ -368,10 +368,10 @@ public class QSHikariAPIHandler implements QSApi<QuickShop, Shop> {
     @Override
     public void registerSubCommand() {
         Logger.logInfo("Unregistered find sub-command for /qs");
-        for (CommandContainer cmdContainer : api.getCommandManager().getRegisteredCommands()) {
-            if (cmdContainer.getPrefix().equalsIgnoreCase("find")) {
+        for (CommandContainer cmdContainer : new ArrayList<>(api.getCommandManager().getRegisteredCommands())) {
+            if (cmdContainer.getPrefix().equalsIgnoreCase("find")
+                    || cmdContainer.getPrefix().equalsIgnoreCase("finditem")) {
                 api.getCommandManager().unregisterCmd(cmdContainer);
-                break;
             }
         }
         Logger.logInfo("Registered finditem sub-command for /qs");

@@ -63,6 +63,9 @@ commands:
   highlightcolour:
     description: Set your shop highlight colour
     usage: /highlightcolour <colour>
+  shopparticles:
+    description: Toggle shop guidance particles on or off
+    usage: /shopparticles <on|off|toggle>
   wheretoget:
     description: Highlights nearby shops selling an item
     usage: /wheretoget <item>

@@ -217,7 +217,7 @@ public class ShopHighlighter implements Listener {
                         TextComponent.fromLegacyText("§aShop §8» §f" + arrow + " §a" + blocksAway + "m" + vertHint));
 
                 // 2. Per-player glowing particle trail + shop beacon pulse every 10 ticks
-                if (elapsedTicks % 10 == 0) {
+                if (elapsedTicks % 10 == 0 && ShopParticlePreferenceManager.isEnabled(uuid)) {
                     Color c = isRainbow ? RAINBOW_COLORS.get(colorIdx++ % RAINBOW_COLORS.size()) : fixedColor;
                     Particle.DustOptions dust = new Particle.DustOptions(c, 1.35f);
 
