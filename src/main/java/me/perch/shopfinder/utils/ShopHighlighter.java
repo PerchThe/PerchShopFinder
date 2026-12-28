@@ -20,8 +20,10 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Shulker;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.persistence.PersistentDataType;
@@ -52,8 +54,10 @@ public class ShopHighlighter implements Listener {
     private static final Map<ChunkKey, Set<BlockDisplay>> chunkHighlightMap = new ConcurrentHashMap<>();
     private static final Set<BukkitTask> activeHighlightTasks = ConcurrentHashMap.newKeySet();
 
-    // Active per-player guidance task (1 active guide per player)
-    private static final Map<UUID, BukkitTask> activeGuides = new ConcurrentHashMap<>();
+    // Active per-player guidance task + target location (1 active guide per player)
+    private record ActiveGuide(BukkitTask task, Location target) {}
+    private static final Map<UUID, ActiveGuide> activeGuides = new ConcurrentHashMap<>();
+    private static final double MAX_GUIDE_DISTANCE = 160.0;
 
     private static Plugin pluginInstance;
     private static NamespacedKey namespacedKey;
@@ -194,6 +198,11 @@ public class ShopHighlighter implements Listener {
                 }
 
                 double dist = pLoc.distance(target);
+                if (dist > MAX_GUIDE_DISTANCE) {
+                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+                    cancelGuide(uuid);
+                    return;
+                }
                 if (dist <= 3.5) {
                     p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
                             TextComponent.fromLegacyText("§a✔ §fYou arrived at the shop!"));
@@ -245,13 +254,13 @@ public class ShopHighlighter implements Listener {
             }
         }.runTaskTimer(plugin, 2L, 5L);
 
-        activeGuides.put(uuid, task);
+        activeGuides.put(uuid, new ActiveGuide(task, target));
     }
 
     public static void cancelGuide(UUID uuid) {
-        BukkitTask prev = activeGuides.remove(uuid);
-        if (prev != null && !prev.isCancelled()) {
-            prev.cancel();
+        ActiveGuide prev = activeGuides.remove(uuid);
+        if (prev != null && prev.task() != null && !prev.task().isCancelled()) {
+            prev.task().cancel();
         }
     }
 
@@ -436,6 +445,30 @@ public class ShopHighlighter implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         cancelGuide(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        ActiveGuide guide = activeGuides.get(uuid);
+        if (guide == null) return;
+
+        Location target = guide.target();
+        Location to = event.getTo();
+        Location from = event.getFrom();
+        if (to == null || to.getWorld() == null || target == null || target.getWorld() == null
+                || !to.getWorld().equals(target.getWorld())) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+            return;
+        }
+
+        double toDist = to.distance(target);
+        double fromDist = (from != null && target.getWorld().equals(from.getWorld())) ? from.distance(target) : Double.MAX_VALUE;
+        if (toDist > MAX_GUIDE_DISTANCE || toDist > fromDist + 16.0) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+        }
     }
 
     @EventHandler
