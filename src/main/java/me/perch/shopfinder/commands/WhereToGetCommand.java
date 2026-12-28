@@ -5,6 +5,7 @@ import me.perch.shopfinder.models.FoundShopItemModel;
 import me.perch.shopfinder.utils.CustomItemMatchers;
 import me.perch.shopfinder.utils.HighlightColourManager;
 import me.perch.shopfinder.utils.ShopHighlighter;
+import me.perch.shopfinder.utils.ShopSearchResolver;
 import me.kodysimpson.simpapi.colors.ColorTranslator;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -130,6 +131,15 @@ public class WhereToGetCommand implements CommandExecutor {
         if (args.length == 0) {
             player.sendMessage(ColorTranslator.translateColorCodes("&eUsage: &f/where <item|lore:...|enchant|effect>"));
             return true;
+        }
+
+        // Normalize multi-word / underscore-free / plural queries before alias remap
+        args = ShopSearchResolver.preprocessArgs(args);
+        for (int i = 0; i < args.length; i++) {
+            ShopSearchResolver.ResolvedQuery norm = ShopSearchResolver.resolveNormalized(args[i]);
+            if (norm != null) {
+                args[i] = norm.token();
+            }
         }
 
         // Apply alias remap and work with all tokens

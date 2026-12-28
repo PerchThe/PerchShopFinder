@@ -20,6 +20,7 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffectType;
 import me.perch.shopfinder.utils.CustomItemMatchers;
+import me.perch.shopfinder.utils.ShopSearchResolver;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -157,6 +158,16 @@ public class WhereToSellCommand implements CommandExecutor {
         if (firstArg.equalsIgnoreCase("inv")) {
             cmdExecutor.handleShopSearchForInventory(sellCommand, player);
             return true;
+        }
+
+        if (!firstArg.equalsIgnoreCase("hand") && !firstArg.equalsIgnoreCase("unbreakable")) {
+            args = ShopSearchResolver.preprocessArgs(args);
+            for (int i = 0; i < args.length; i++) {
+                ShopSearchResolver.ResolvedQuery norm = ShopSearchResolver.resolveNormalized(args[i]);
+                if (norm != null) {
+                    args[i] = norm.token();
+                }
+            }
         }
 
         args = remapArtAliases(args);
@@ -440,6 +451,15 @@ public class WhereToSellCommand implements CommandExecutor {
                     if (!displayNameResults.isEmpty()) {
                         result.anyValid = true;
                         result.allResults.addAll(displayNameResults);
+                    } else {
+                        ShopSearchResolver.ResolvedQuery fuzzy = ShopSearchResolver.resolveFuzzy(singleItem);
+                        if (fuzzy != null) {
+                            result.fuzzyMatchedName = fuzzy.displayName();
+                            String[] remapped = remapArtAliases(new String[]{fuzzy.token()});
+                            for (String fToken : remapped) {
+                                searchResolvedToken(fToken, !isSelling, player, result);
+                            }
+                        }
                     }
                 }
             }
@@ -452,9 +472,102 @@ public class WhereToSellCommand implements CommandExecutor {
         return true;
     }
 
+    @SuppressWarnings("unchecked")
+    private void searchResolvedToken(String token, boolean toBuy, Player player, ShopSearchResult result) {
+        if (token == null || token.isEmpty()) return;
+        if (token.equalsIgnoreCase("voucher") || token.equalsIgnoreCase("vouchers")) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(CustomItemMatchers::isVoucher, toBuy, player));
+            return;
+        }
+        if (token.equalsIgnoreCase("tracker") || token.equalsIgnoreCase("trackers")) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(CustomItemMatchers::isTracker, toBuy, player));
+            return;
+        }
+        if (token.equalsIgnoreCase("mob_egg")) {
+            result.anyValid = true;
+            Material brownEgg = Material.getMaterial("BROWN_EGG");
+            if (brownEgg != null) {
+                List<FoundShopItemModel> eggItems = (List<FoundShopItemModel>) FindItemAddOn.getQsApiInstance()
+                        .findItemBasedOnTypeFromAllShops(new ItemStack(brownEgg), toBuy, player);
+                for (FoundShopItemModel shopItem : eggItems) {
+                    ItemStack item = shopItem.getItemStack();
+                    if (item != null && item.hasItemMeta() && item.getItemMeta().hasLore()) {
+                        List<String> lore = item.getItemMeta().getLore();
+                        if (lore != null && lore.stream().anyMatch(l -> {
+                            String lo = l.toLowerCase(Locale.ROOT);
+                            return lo.contains("contains") || lo.contains("catch");
+                        })) {
+                            result.allResults.add(shopItem);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        if (token.toLowerCase(Locale.ROOT).startsWith("lore:")) {
+            result.anyValid = true;
+            String loreSearch = token.substring(5);
+            boolean isArtQuery = loreSearch.equalsIgnoreCase("copyright") || loreSearch.equalsIgnoreCase("artwork");
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(
+                    item -> isArtQuery ? CustomItemMatchers.isMapArtMatching(item, loreSearch) : CustomItemMatchers.loreContains(item, loreSearch),
+                    toBuy, player));
+            return;
+        }
+        Enchantment ench = getEnchantmentByName(token);
+        if (ench != null) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(
+                    item -> CustomItemMatchers.hasStoredEnchantment(item, ench), toBuy, player));
+            return;
+        }
+        PotionEffectType eff = getPotionEffectByName(token);
+        boolean isTM = token.equalsIgnoreCase("TURTLEMASTER");
+        if (eff != null || isTM) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(
+                    item -> CustomItemMatchers.hasPotionEffect(item, eff, isTM), toBuy, player));
+            return;
+        }
+        if (token.equalsIgnoreCase("tags") || token.equalsIgnoreCase("tag")) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(CustomItemMatchers::isTagItem, toBuy, player));
+            return;
+        }
+        if (token.equalsIgnoreCase("shulker_box")) {
+            result.anyValid = true;
+            result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(CustomItemMatchers::isShulkerBox, toBuy, player));
+            return;
+        }
+        if (token.equalsIgnoreCase("banner")) {
+            result.anyValid = true;
+            for (Material variant : Material.values()) {
+                if (variant.isItem() && variant.name().endsWith("_BANNER") && !variant.name().endsWith("_WALL_BANNER")) {
+                    result.allResults.addAll((List<FoundShopItemModel>) FindItemAddOn.getQsApiInstance()
+                            .findItemBasedOnTypeFromAllShops(new ItemStack(variant), toBuy, player));
+                }
+            }
+            return;
+        }
+        Material mat = Material.getMaterial(token.toUpperCase(Locale.ROOT));
+        if (mat != null && mat.isItem()) {
+            result.anyValid = true;
+            if (CustomItemMatchers.requiresUnnamedVariantFilter(mat)) {
+                result.allResults.addAll(FindItemAddOn.getQsApiInstance().findItemsMatchingFromAllShops(
+                        item -> CustomItemMatchers.isUnnamedMaterial(item, mat) || CustomItemMatchers.isFullShulkerOfUnnamedMaterial(item, mat),
+                        toBuy, player));
+            } else {
+                result.allResults.addAll((List<FoundShopItemModel>) FindItemAddOn.getQsApiInstance()
+                        .findItemBasedOnTypeFromAllShops(new ItemStack(mat), toBuy, player));
+            }
+        }
+    }
+
     private static class ShopSearchResult {
         boolean anyValid = false;
         List<FoundShopItemModel> allResults = new ArrayList<>();
+        String fuzzyMatchedName = null;
     }
 
     private void handleShopResults(Player player, ShopSearchResult result) {
@@ -465,6 +578,10 @@ public class WhereToSellCommand implements CommandExecutor {
             player.sendMessage(ColorTranslator.translateColorCodes("&cInvalid item, redirecting to menu."));
             player.performCommand("wtsmenu");
             return;
+        }
+
+        if (result.fuzzyMatchedName != null) {
+            player.sendMessage(ColorTranslator.translateColorCodes("&7(Showing results for &f" + result.fuzzyMatchedName + "&7)"));
         }
 
         if (!isSelling) {
