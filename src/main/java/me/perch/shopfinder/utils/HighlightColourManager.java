@@ -57,11 +57,18 @@ public class HighlightColourManager {
      * Normalizes a custom hex input ("#ff69b4" or "&#ff69b4") to uppercase "#RRGGBB", or null if invalid.
      */
     public static String parseHex(String input) {
+        return parseHex(input, false);
+    }
+
+    /**
+     * Normalizes hex input. When allowBare is true, also accepts 6-digit hex without a leading '#' (e.g. "FEC300").
+     */
+    public static String parseHex(String input, boolean allowBare) {
         if (input == null) return null;
         String s = input.trim();
         if (s.startsWith("&#")) s = s.substring(2);
         else if (s.startsWith("#")) s = s.substring(1);
-        else return null;
+        else if (!allowBare) return null;
         if (s.length() != 6) return null;
         for (int i = 0; i < 6; i++) {
             char c = s.charAt(i);

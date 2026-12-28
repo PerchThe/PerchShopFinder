@@ -1,13 +1,21 @@
 package me.perch.shopfinder.commands;
 
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
 import me.kodysimpson.simpapi.colors.ColorTranslator;
+import me.perch.shopfinder.FindItemAddOn;
 import me.perch.shopfinder.utils.HighlightColourManager;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
-import net.md_5.bungee.api.chat.TextComponent;
-import net.md_5.bungee.api.chat.hover.content.Text;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Sound;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -37,7 +45,7 @@ public class HighlightColourCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 0) {
-            player.sendMessage(ColorTranslator.translateColorCodes("&8» &eUsage: &f/highlightcolour <colour|#RRGGBB>"));
+            player.sendMessage(ColorTranslator.translateColorCodes("&8» &eUsage: &f/highlightcolour <colour|#RRGGBB|custom>"));
             player.sendMessage(ColorTranslator.translateColorCodes("&7Available: &f" + COLOUR_LIST + " &7or any hex code like &f#FF69B4"));
             return true;
         }
@@ -45,23 +53,19 @@ public class HighlightColourCommand implements CommandExecutor, TabCompleter {
         String rawArg = args[0].trim();
 
         if (rawArg.equalsIgnoreCase("custom")) {
-            TextComponent line = new TextComponent(ColorTranslator.translateColorCodes("&8» &fClick here to enter any custom hex colour: "));
-            TextComponent btn = new TextComponent(ColorTranslator.translateColorCodes("&#48ab76[Type #RRGGBB]"));
-            btn.setClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/highlightcolour #"));
-            btn.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                    new Text(ColorTranslator.translateColorCodes("&7Click to auto-fill &f/highlightcolour #&7\n&7Examples: &#FF69B4#FF69B4&7, &#7DF9FF#7DF9FF&7, &#48AB76#48AB76"))));
-            line.addExtra(btn);
-            player.spigot().sendMessage(line);
+            // Schedule 1 tick later so DeluxeMenus's [close] completes before showing the Paper Dialog
+            Bukkit.getScheduler().runTaskLater(FindItemAddOn.getInstance(), () -> {
+                if (player.isOnline() && !player.isDead()) {
+                    openCustomHexDialog(player);
+                }
+            }, 1L);
             return true;
         }
 
         // Check custom hex (#RRGGBB or &#RRGGBB)
         String parsedHex = HighlightColourManager.parseHex(rawArg);
         if (parsedHex != null) {
-            HighlightColourManager.setColour(player.getUniqueId(), parsedHex);
-            String legacyHex = HighlightColourManager.hexToLegacy(parsedHex);
-            player.sendMessage(ColorTranslator.translateColorCodes("&8» &fYour highlight colour is now ")
-                    + legacyHex + parsedHex + ChatColor.RESET);
+            applyHexColour(player, parsedHex);
             return true;
         }
 
@@ -78,6 +82,62 @@ public class HighlightColourCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private void applyHexColour(Player player, String parsedHex) {
+        HighlightColourManager.setColour(player.getUniqueId(), parsedHex);
+        String legacyHex = HighlightColourManager.hexToLegacy(parsedHex);
+        player.sendMessage(ColorTranslator.translateColorCodes("&8» &fYour highlight colour is now ")
+                + legacyHex + parsedHex + ChatColor.RESET);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+    }
+
+    private void openCustomHexDialog(Player player) {
+        String current = HighlightColourManager.getColour(player.getUniqueId());
+        String initial = HighlightColourManager.isHex(current) ? current : "#48AB76";
+
+        Dialog dialog = Dialog.create(builder -> builder.empty()
+                .base(DialogBase.builder(Component.text("Custom Highlight Colour", TextColor.color(0x48ab76)))
+                        .canCloseWithEscape(true)
+                        .inputs(List.of(
+                                DialogInput.text("hex_colour", Component.text("Enter a 6-digit hex code (e.g. #FF69B4)"))
+                                        .width(240)
+                                        .maxLength(12)
+                                        .initial(initial)
+                                        .build()
+                        ))
+                        .build()
+                )
+                .type(DialogType.confirmation(
+                        ActionButton.builder(Component.text("Save", NamedTextColor.GREEN))
+                                .action(DialogAction.customClick(
+                                        (view, audience) -> {
+                                            if (!(audience instanceof Player p)) return;
+                                            String raw = view.getText("hex_colour");
+                                            Bukkit.getScheduler().runTask(FindItemAddOn.getInstance(), () -> {
+                                                if (!p.isOnline()) return;
+                                                String parsed = HighlightColourManager.parseHex(raw, true);
+                                                if (parsed == null) {
+                                                    p.sendMessage(ColorTranslator.translateColorCodes(
+                                                            "&8» &cInvalid hex colour! Enter a 6-digit hex code like &e#FF69B4"));
+                                                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+                                                    return;
+                                                }
+                                                applyHexColour(p, parsed);
+                                            });
+                                        },
+                                        ClickCallback.Options.builder().uses(1).build()
+                                ))
+                                .build(),
+                        ActionButton.builder(Component.text("Cancel", NamedTextColor.RED))
+                                .action(DialogAction.customClick(
+                                        (view, audience) -> {},
+                                        ClickCallback.Options.builder().uses(1).build()
+                                ))
+                                .build()
+                ))
+        );
+        player.showDialog(dialog);
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
@@ -87,6 +147,9 @@ public class HighlightColourCommand implements CommandExecutor, TabCompleter {
                 if (c.toLowerCase(Locale.ROOT).startsWith(prefix)) {
                     out.add(c);
                 }
+            }
+            if ("custom".startsWith(prefix)) {
+                out.add("custom");
             }
             if ("#ff69b4".startsWith(prefix) || prefix.startsWith("#")) {
                 out.add(prefix.startsWith("#") ? prefix : "#RRGGBB");
