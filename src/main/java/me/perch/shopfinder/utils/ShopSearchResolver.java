@@ -84,6 +84,56 @@ public final class ShopSearchResolver {
         m.put("elytras", "ELYTRA");
         m.put("fireres", "FIRE_RESISTANCE");
         m.put("turtlemaster", "TURTLEMASTER");
+
+        // Froglights by color name
+        m.put("greenfroglight", "VERDANT_FROGLIGHT");
+        m.put("limefroglight", "VERDANT_FROGLIGHT");
+        m.put("purplefroglight", "PEARLESCENT_FROGLIGHT");
+        m.put("pinkfroglight", "PEARLESCENT_FROGLIGHT");
+        m.put("magentafroglight", "PEARLESCENT_FROGLIGHT");
+        m.put("yellowfroglight", "OCHRE_FROGLIGHT");
+        m.put("orangefroglight", "OCHRE_FROGLIGHT");
+        m.put("goldfroglight", "OCHRE_FROGLIGHT");
+
+        // Common vanilla colloquial names
+        m.put("totem", "TOTEM_OF_UNDYING");
+        m.put("rocket", "FIREWORK_ROCKET");
+        m.put("firework", "FIREWORK_ROCKET");
+        m.put("lapis", "LAPIS_LAZULI");
+        m.put("cobble", "COBBLESTONE");
+        m.put("mossycobble", "MOSSY_COBBLESTONE");
+        m.put("echest", "ENDER_CHEST");
+        m.put("workbench", "CRAFTING_TABLE");
+        m.put("goldcarrot", "GOLDEN_CARROT");
+        m.put("witherskull", "WITHER_SKELETON_SKULL");
+        m.put("netheriteupgrade", "NETHERITE_UPGRADE_SMITHING_TEMPLATE");
+        m.put("netheritetemplate", "NETHERITE_UPGRADE_SMITHING_TEMPLATE");
+        m.put("upgradetemplate", "NETHERITE_UPGRADE_SMITHING_TEMPLATE");
+        m.put("smithingtemplate", "NETHERITE_UPGRADE_SMITHING_TEMPLATE");
+        m.put("xp", "EXPERIENCE_BOTTLE");
+        m.put("exp", "EXPERIENCE_BOTTLE");
+        m.put("clayball", "CLAY_BALL");
+        m.put("glowink", "GLOW_INK_SAC");
+        m.put("ink", "INK_SAC");
+        m.put("turtlehelmet", "TURTLE_HELMET");
+        m.put("turtleshell", "TURTLE_HELMET");
+        m.put("dragonbreath", "DRAGON_BREATH");
+        m.put("dragonsbreath", "DRAGON_BREATH");
+        m.put("ominouskey", "OMINOUS_TRIAL_KEY");
+        m.put("gunpowder", "GUNPOWDER");
+        m.put("creeperhead", "CREEPER_HEAD");
+        m.put("zombiehead", "ZOMBIE_HEAD");
+        m.put("skeletonskull", "SKELETON_SKULL");
+        m.put("piglinhead", "PIGLIN_HEAD");
+        m.put("pearl", "ENDER_PEARL");
+        m.put("enderpearls", "ENDER_PEARL");
+        m.put("eyeofender", "ENDER_EYE");
+        m.put("endereyes", "ENDER_EYE");
+        m.put("blazepowder", "BLAZE_POWDER");
+        m.put("blazerods", "BLAZE_ROD");
+        m.put("breezerods", "BREEZE_ROD");
+        m.put("windcharges", "WIND_CHARGE");
+        m.put("hardenedclay", "TERRACOTTA");
         return m;
     }
 
@@ -160,7 +210,19 @@ public final class ShopSearchResolver {
                 {"mapart", "mapart", "MapArt"},
                 {"artmap", "artmap", "ArtMap"},
                 {"banner", "banner", "Banner"},
-                {"tags", "tags", "Tags"}
+                {"tags", "tags", "Tags"},
+                {"greenfroglight", "VERDANT_FROGLIGHT", "Verdant Froglight"},
+                {"purplefroglight", "PEARLESCENT_FROGLIGHT", "Pearlescent Froglight"},
+                {"pinkfroglight", "PEARLESCENT_FROGLIGHT", "Pearlescent Froglight"},
+                {"yellowfroglight", "OCHRE_FROGLIGHT", "Ochre Froglight"},
+                {"orangefroglight", "OCHRE_FROGLIGHT", "Ochre Froglight"},
+                {"netheriteupgrade", "NETHERITE_UPGRADE_SMITHING_TEMPLATE", "Netherite Upgrade"},
+                {"witherskull", "WITHER_SKELETON_SKULL", "Wither Skeleton Skull"},
+                {"firework", "FIREWORK_ROCKET", "Firework Rocket"},
+                {"totem", "TOTEM_OF_UNDYING", "Totem Of Undying"},
+                {"lapis", "LAPIS_LAZULI", "Lapis Lazuli"},
+                {"cobble", "COBBLESTONE", "Cobblestone"},
+                {"echest", "ENDER_CHEST", "Ender Chest"}
         };
         for (String[] s : specials) {
             map.putIfAbsent(s[0], new String[]{s[1], s[2]});

@@ -222,9 +222,12 @@ public class ShopSearchTabCompleter implements TabCompleter {
         if ("bottle_o'_enchanting".startsWith(toComplete)) completions.add("BOTTLE_O'_ENCHANTING");
         if ("custom_tag".startsWith(toComplete)) completions.add("custom_tag");
 
-        // Aliases for Writable Book
+        // Aliases for Writable Book & Froglights
         if ("book_and_quill".startsWith(toComplete)) completions.add("book_and_quill");
         if ("bookandquill".startsWith(toComplete)) completions.add("bookandquill");
+        if ("green_froglight".startsWith(toComplete)) completions.add("green_froglight");
+        if ("purple_froglight".startsWith(toComplete)) completions.add("purple_froglight");
+        if ("yellow_froglight".startsWith(toComplete)) completions.add("yellow_froglight");
 
         completions.addAll(enchantBookNames.stream()
                 .filter(e -> e.toLowerCase().startsWith(toComplete))
