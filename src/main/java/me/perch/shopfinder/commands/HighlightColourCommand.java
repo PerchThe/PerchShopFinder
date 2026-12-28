@@ -15,7 +15,7 @@ public class HighlightColourCommand implements CommandExecutor {
 
     // All valid Minecraft team colors + RAINBOW
     private static final Set<String> VALID_COLOURS = Set.of(
-            "BLACK", "DARK_BLUE", "DARK_GREEN", "DARK_AQUA", "DARK_RED", "DARK_PURPLE",
+            "EVERGREEN", "BLACK", "DARK_BLUE", "DARK_GREEN", "DARK_AQUA", "DARK_RED", "DARK_PURPLE",
             "GOLD", "GRAY", "DARK_GRAY", "BLUE", "GREEN", "AQUA", "RED", "LIGHT_PURPLE",
             "YELLOW", "WHITE", "RAINBOW"
     );
@@ -44,11 +44,10 @@ public class HighlightColourCommand implements CommandExecutor {
 
         HighlightColourManager.setColour(player.getUniqueId(), colour);
 
-        // Get the ChatColor for the selected colour
-        ChatColor chatColor = getChatColor(colour);
+        String displayPrefix = colour.equals("EVERGREEN") ? "&#48ab76" : getChatColor(colour).toString();
 
         player.sendMessage(ColorTranslator.translateColorCodes("&8» &fYour highlight colour is now "
-                + chatColor + colour.replace('_', ' ') + ChatColor.RESET));
+                + displayPrefix + colour.replace('_', ' ') + ChatColor.RESET));
         return true;
     }
 

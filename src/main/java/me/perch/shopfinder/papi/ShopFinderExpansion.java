@@ -14,6 +14,7 @@ public class ShopFinderExpansion extends PlaceholderExpansion {
 
     // Legacy colour codes
     private static final Map<String, String> LEGACY = Map.ofEntries(
+            Map.entry("EVERGREEN", "§x§4§8§a§b§7§6"),
             Map.entry("BLACK", "§0"),
             Map.entry("DARK_BLUE", "§1"),
             Map.entry("DARK_GREEN", "§2"),
@@ -75,7 +76,7 @@ public class ShopFinderExpansion extends PlaceholderExpansion {
                     // Make the word "Rainbow" rainbow-coloured, then reset
                     return rainbowize("Rainbow") + "§r";
                 }
-                String code = LEGACY.getOrDefault(norm, "§e"); // default YELLOW
+                String code = LEGACY.getOrDefault(norm, "§x§4§8§a§b§7§6"); // default EVERGREEN
                 return code + toDisplayName(norm) + "§r";
 
             default:
@@ -89,7 +90,7 @@ public class ShopFinderExpansion extends PlaceholderExpansion {
 
     // Handle your manager's "ORANGE" default by mapping to GOLD (Bukkit has no ORANGE ChatColor)
     private static String normalize(String colour) {
-        if (colour == null) return "YELLOW";
+        if (colour == null) return "EVERGREEN";
         String up = colour.toUpperCase(Locale.ROOT);
         if (up.equals("ORANGE")) return "GOLD";
         return up;

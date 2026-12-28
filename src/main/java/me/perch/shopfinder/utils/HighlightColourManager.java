@@ -35,13 +35,13 @@ public class HighlightColourManager {
     }
 
     public static String getColour(UUID uuid) {
-        return playerColours.getOrDefault(uuid, "ORANGE");
+        return playerColours.getOrDefault(uuid, "EVERGREEN");
     }
 
     public static void load() {
         playerColours.clear();
         for (String key : config.getKeys(false)) {
-            playerColours.put(UUID.fromString(key), config.getString(key, "ORANGE"));
+            playerColours.put(UUID.fromString(key), config.getString(key, "EVERGREEN"));
         }
     }
 

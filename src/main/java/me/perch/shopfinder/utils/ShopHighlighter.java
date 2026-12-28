@@ -79,6 +79,7 @@ public class ShopHighlighter implements Listener {
     );
 
     private static final Map<String, String> COLOUR_CODES = Map.ofEntries(
+            Map.entry("EVERGREEN", "§x§4§8§a§b§7§6"),
             Map.entry("BLACK", "§0"),
             Map.entry("DARK_BLUE", "§1"),
             Map.entry("DARK_GREEN", "§2"),
@@ -99,6 +100,7 @@ public class ShopHighlighter implements Listener {
     );
 
     private static final Map<String, Color> COLOUR_RGB = Map.ofEntries(
+            Map.entry("EVERGREEN", Color.fromRGB(0x48AB76)),
             Map.entry("BLACK", Color.fromRGB(0x000000)),
             Map.entry("DARK_BLUE", Color.fromRGB(0x0000AA)),
             Map.entry("DARK_GREEN", Color.fromRGB(0x00AA00)),
@@ -186,7 +188,7 @@ public class ShopHighlighter implements Listener {
     }
 
     public static void highlightShop(Location location, int durationTicks, Plugin plugin) {
-        highlightShop(location, durationTicks, plugin, "YELLOW");
+        highlightShop(location, durationTicks, plugin, "EVERGREEN");
     }
 
     /**
@@ -546,14 +548,14 @@ public class ShopHighlighter implements Listener {
     }
 
     private static Color getGlowColor(String colour) {
-        if (colour == null) return COLOUR_RGB.get("YELLOW");
+        if (colour == null) return COLOUR_RGB.get("EVERGREEN");
         String upper = colour.toUpperCase(Locale.ROOT);
         if (upper.equals("ORANGE")) upper = "GOLD";
-        return COLOUR_RGB.getOrDefault(upper, COLOUR_RGB.get("YELLOW"));
+        return COLOUR_RGB.getOrDefault(upper, COLOUR_RGB.get("EVERGREEN"));
     }
 
     private static String getLegacyCode(String colour) {
-        if (colour == null) return "§e";
-        return COLOUR_CODES.getOrDefault(colour.toUpperCase(Locale.ROOT), "§e");
+        if (colour == null) return "§x§4§8§a§b§7§6";
+        return COLOUR_CODES.getOrDefault(colour.toUpperCase(Locale.ROOT), "§x§4§8§a§b§7§6");
     }
 }
