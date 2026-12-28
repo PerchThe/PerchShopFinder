@@ -22,7 +22,9 @@ import org.bukkit.entity.Shulker;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
@@ -448,6 +450,24 @@ public class ShopHighlighter implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (activeGuides.containsKey(uuid)) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (activeGuides.containsKey(uuid)) {
+            cancelGuide(uuid);
+            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         ActiveGuide guide = activeGuides.get(uuid);
@@ -464,8 +484,10 @@ public class ShopHighlighter implements Listener {
         }
 
         double toDist = to.distance(target);
-        double fromDist = (from != null && target.getWorld().equals(from.getWorld())) ? from.distance(target) : Double.MAX_VALUE;
-        if (toDist > MAX_GUIDE_DISTANCE || toDist > fromDist + 16.0) {
+        boolean sameFromWorld = from != null && target.getWorld().equals(from.getWorld());
+        double fromDist = sameFromWorld ? from.distance(target) : Double.MAX_VALUE;
+        boolean teleportedAwayLocally = sameFromWorld && to.distanceSquared(from) > 100.0 && toDist > 10.0;
+        if (toDist > MAX_GUIDE_DISTANCE || toDist > fromDist + 16.0 || teleportedAwayLocally) {
             cancelGuide(uuid);
             event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
         }
