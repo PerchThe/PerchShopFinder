@@ -160,6 +160,6 @@ public interface QSApi<QSType, Shop> {
     }
 
     static void logTimeTookMsg(Instant timeStart) {
-        Logger.logInfo("Shop search took " + Duration.between(timeStart, Instant.now()).toMillis() + "ms");
+        Logger.logDebugInfo("Shop search took " + Duration.between(timeStart, Instant.now()).toMillis() + "ms");
     }
 }
