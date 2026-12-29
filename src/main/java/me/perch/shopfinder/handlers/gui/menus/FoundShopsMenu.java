@@ -65,6 +65,9 @@ public class FoundShopsMenu extends PaginatedMenu {
     private BukkitTask loadingTask;
     private int currentRenderId = 0;
 
+    // Preserves the pre-grouped & stably-shuffled order from CmdExecutorHandler across favorite re-sorts
+    private final Map<FoundShopItemModel, Integer> initialOrder = new IdentityHashMap<>();
+
     // Seed for 10-minute stable randomizer
     private final int playerRandomSeed;
 
@@ -79,23 +82,10 @@ public class FoundShopsMenu extends PaginatedMenu {
 
         List<FoundShopItemModel> list = super.playerMenuUtility.getPlayerShopSearchResult();
         if (list != null && !list.isEmpty()) {
-            // 1. Sort using our stable 10-minute randomizer instead of Collections.shuffle()
-            list.sort((s1, s2) -> {
-                int w1 = getStableRandomWeight(s1, this.playerRandomSeed);
-                int w2 = getStableRandomWeight(s2, this.playerRandomSeed);
-                return Integer.compare(w1, w2);
-            });
-        }
-
-        if (list != null && !list.isEmpty() && !isBuying) {
-            // Java's stable sort preserves the randomized order
-            // between shops having the same price.
-            list.sort(
-                    (first, second) -> Double.compare(
-                            second.getShopPrice(),
-                            first.getShopPrice()
-                    )
-            );
+            // Preserve the grouped item order + 10-minute stable per-group shuffle from CmdExecutorHandler
+            for (int i = 0; i < list.size(); i++) {
+                this.initialOrder.put(list.get(i), i);
+            }
         }
     }
 
@@ -402,14 +392,19 @@ public class FoundShopsMenu extends PaginatedMenu {
                     int favComp = Boolean.compare(f2, f1);
                     if (favComp != 0) return favComp;
 
-                    // 2. If selling (/wts), sort by highest price.
-                    // If buying (/wtb), return 0 to preserve the random shuffle
+                    // 2. Preserve the grouped item order + 10-minute stable shuffle (or price DESC for /wts)
+                    Integer o1 = initialOrder.get(s1);
+                    Integer o2 = initialOrder.get(s2);
+                    if (o1 != null && o2 != null) {
+                        int orderComp = Integer.compare(o1, o2);
+                        if (orderComp != 0) return orderComp;
+                    }
+
                     if (!isBuying) {
                         int priceComp = Double.compare(s2.getShopPrice(), s1.getShopPrice());
                         if (priceComp != 0) return priceComp;
                     }
 
-                    // 3. Fallback to our stable 10-minute randomizer
                     int w1 = getStableRandomWeight(s1, playerRandomSeed);
                     int w2 = getStableRandomWeight(s2, playerRandomSeed);
                     return Integer.compare(w1, w2);

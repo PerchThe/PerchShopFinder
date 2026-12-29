@@ -128,14 +128,16 @@ public class CmdExecutorHandler {
         }
     }
 
-    public static void sortByDisplayName(List<FoundShopItemModel> list) {
-        list.sort(Comparator.comparing(shopItem -> {
-            ItemStack item = shopItem.getItemStack();
-            if (item != null && item.hasItemMeta() && item.getItemMeta().hasDisplayName()) {
-                return item.getItemMeta().getDisplayName().toLowerCase();
-            }
+    private static String getNormalizedDisplayName(ItemStack item) {
+        if (item == null || !item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) {
             return "";
-        }));
+        }
+        String stripped = org.bukkit.ChatColor.stripColor(item.getItemMeta().getDisplayName());
+        return stripped == null ? "" : stripped.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static void sortByDisplayName(List<FoundShopItemModel> list) {
+        list.sort(Comparator.comparing(shopItem -> getNormalizedDisplayName(shopItem.getItemStack())));
     }
 
     public void handleShopSearch(String buySellSubCommand, CommandSender commandSender, String itemArg) {
@@ -473,55 +475,52 @@ public class CmdExecutorHandler {
 
         if (!searchResultList.isEmpty()) {
             List<FoundShopItemModel> finalList;
+            long randomizationSeed = PlayerShopRandomizer.getCurrentSeed(player.getUniqueId());
 
             if ("wtb_tags".equalsIgnoreCase(originCommand)) {
-                sortByDisplayName(searchResultList);
-                finalList = new ArrayList<>(searchResultList);
+                Map<String, List<FoundShopItemModel>> groupedByName = new TreeMap<>();
+                for (FoundShopItemModel shop : searchResultList) {
+                    String nameKey = getNormalizedDisplayName(shop.getItemStack());
+                    groupedByName.computeIfAbsent(nameKey, k -> new ArrayList<>()).add(shop);
+                }
+
+                finalList = new ArrayList<>(searchResultList.size());
+                for (Map.Entry<String, List<FoundShopItemModel>> entry : groupedByName.entrySet()) {
+                    List<FoundShopItemModel> shops = entry.getValue();
+                    if (isBuying) {
+                        PlayerShopRandomizer.sortShops(shops, randomizationSeed, "wtb-tag-" + entry.getKey());
+                    } else {
+                        shops.sort(Comparator.comparingDouble(FoundShopItemModel::getShopPrice));
+                    }
+                    finalList.addAll(shops);
+                }
             } else {
-                Map<Material, List<FoundShopItemModel>> grouped = new HashMap<>();
+                Map<Material, Map<String, List<FoundShopItemModel>>> grouped = new TreeMap<>(Comparator.comparing(Enum::name));
                 for (FoundShopItemModel shop : searchResultList) {
                     ItemStack item = shop.getItemStack();
                     if (item != null) {
-                        grouped.computeIfAbsent(item.getType(), k -> new ArrayList<>()).add(shop);
+                        String nameKey = getNormalizedDisplayName(item);
+                        grouped.computeIfAbsent(item.getType(), k -> new TreeMap<>())
+                                .computeIfAbsent(nameKey, k -> new ArrayList<>())
+                                .add(shop);
                     }
                 }
 
-                finalList = new ArrayList<>();
+                finalList = new ArrayList<>(searchResultList.size());
 
-                if (isBuying) {
-                    long randomizationSeed =
-                            PlayerShopRandomizer.getCurrentSeed(
-                                    player.getUniqueId()
+                for (Map.Entry<Material, Map<String, List<FoundShopItemModel>>> matEntry : grouped.entrySet()) {
+                    Material type = matEntry.getKey();
+                    for (Map.Entry<String, List<FoundShopItemModel>> nameEntry : matEntry.getValue().entrySet()) {
+                        List<FoundShopItemModel> shops = nameEntry.getValue();
+                        if (isBuying) {
+                            PlayerShopRandomizer.sortShops(
+                                    shops,
+                                    randomizationSeed,
+                                    "wtb-shops-" + type.name() + "-" + nameEntry.getKey()
                             );
-
-                    List<Material> types =
-                            new ArrayList<>(grouped.keySet());
-
-                    PlayerShopRandomizer.sortMaterials(
-                            types,
-                            randomizationSeed,
-                            "wtb-material-groups"
-                    );
-
-                    for (Material type : types) {
-                        List<FoundShopItemModel> shops =
-                                grouped.get(type);
-
-                        PlayerShopRandomizer.sortShops(
-                                shops,
-                                randomizationSeed,
-                                "wtb-shops-" + type.name()
-                        );
-
-                        finalList.addAll(shops);
-                    }
-                } else {
-                    List<Material> types = new ArrayList<>(grouped.keySet());
-                    types.sort(Comparator.comparing(Enum::name));
-
-                    for (Material type : types) {
-                        List<FoundShopItemModel> shops = grouped.get(type);
-                        shops.sort(Comparator.comparingDouble(FoundShopItemModel::getShopPrice));
+                        } else {
+                            shops.sort(Comparator.comparingDouble(FoundShopItemModel::getShopPrice));
+                        }
                         finalList.addAll(shops);
                     }
                 }
