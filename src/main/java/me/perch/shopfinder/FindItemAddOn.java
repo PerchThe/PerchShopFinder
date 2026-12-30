@@ -248,8 +248,43 @@ public final class FindItemAddOn extends JavaPlugin {
 
         initExternalPluginEventListeners();
 
+        claimBuySellAliases();
+
         Logger.logInfo("Registering tasks");
         Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(this, new Task15MinInterval(), 0, REPEATING_TASK_SCHEDULE_MINS);
+    }
+
+    /**
+     * Ensures /buy and /sell point directly to wheretobuy and wheretosell in the live CommandMap
+     * (so ShopSearchTabCompleter works cleanly and neither Essentials nor Tebex hijacks them),
+     * then syncs Brigadier command trees to all online players.
+     */
+    @SuppressWarnings("unchecked")
+    private void claimBuySellAliases() {
+        try {
+            org.bukkit.command.PluginCommand wtbCmd = getCommand("wheretobuy");
+            org.bukkit.command.PluginCommand wtsCmd = getCommand("wheretosell");
+            if (wtbCmd == null || wtsCmd == null) return;
+
+            org.bukkit.command.CommandMap commandMap = Bukkit.getCommandMap();
+            Map<String, org.bukkit.command.Command> known = commandMap.getKnownCommands();
+            known.put("buy", wtbCmd);
+            known.put("evergreenshopfinder:buy", wtbCmd);
+            known.put("sell", wtsCmd);
+            known.put("evergreenshopfinder:sell", wtsCmd);
+
+            try {
+                java.lang.reflect.Method sync = Bukkit.getServer().getClass().getMethod("syncCommands");
+                sync.invoke(Bukkit.getServer());
+            } catch (Throwable ignored) {}
+
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                p.updateCommands();
+            }
+            Logger.logInfo("Bound /buy -> /wheretobuy and /sell -> /wheretosell with live tab-completion.");
+        } catch (Throwable t) {
+            Logger.logWarning("Could not rebind /buy and /sell in CommandMap: " + t.getMessage());
+        }
     }
 
     private void initCommands() {

@@ -43,12 +43,12 @@ commands:
     description: Find where to buy an item
     usage: /wheretobuy <item/hand>
     permission: finditemaddon.wtb
-    aliases: [wtb]
+    aliases: [wtb, buy]
   wheretosell:
     description: Find where to sell an item
     usage: /wheretosell <item/hand>
     permission: finditemaddon.wts
-    aliases: [ wts ]
+    aliases: [wts, sell]
   outofstock:
     description: Shows your out-of-stock shops
     usage: /outofstock
