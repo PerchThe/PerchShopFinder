@@ -1,6 +1,7 @@
 package me.perch.shopfinder.utils.warp;
 
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
+import com.olziedev.playerwarps.api.events.warp.PlayerWarpTeleportEvent;
 import com.olziedev.playerwarps.api.warp.Warp;
 import me.perch.shopfinder.dependencies.PlayerWarpsPlugin;
 import me.perch.shopfinder.FindItemAddOn;
@@ -98,9 +99,10 @@ public class PlayerWarpsUtil {
                 // to prevent standard Bukkit inventory/teleport visual glitches.
                 player.closeInventory();
 
-                // Dispatches the native command, forcing the PlayerWarps plugin to handle
-                // ALL of its own internal tracking, including the visit counter.
-                player.performCommand("pw " + playerWarp.getWarpName());
+                // Use PlayerWarps's native teleport API directly so warps whose names collide
+                // with /pw subcommands (e.g. "tags", "list", "ban", "help") still teleport cleanly
+                // while preserving visit tracking, animations, ban/lock checks, and notifications.
+                playerWarp.getWarpLocation().teleportWarp(player, PlayerWarpTeleportEvent.Cause.TELEPORT_COMMAND);
 
             } else {
                 Logger.logError("&e" + player.getName() + " &cis trying to teleport to a PlayerWarp that does not exist!");
