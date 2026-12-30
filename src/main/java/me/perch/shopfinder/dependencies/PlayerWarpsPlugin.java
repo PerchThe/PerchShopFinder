@@ -27,6 +27,7 @@ public class PlayerWarpsPlugin {
     private static final String ALL_WARPS_LIST_CLASSPATH = PlayerWarpsPlugin.class.getCanonicalName() + ".allWarpsList";
 
     public static void setup() {
+        EvergreenWarpsSupport.setup();
         if (Bukkit.getPluginManager().isPluginEnabled("PlayerWarps")) {
             Logger.logInfo("Found PlayerWarps");
             PlayerWarpsAPI.getInstance(api -> isEnabled = (api != null));
@@ -35,6 +36,10 @@ public class PlayerWarpsPlugin {
     }
 
     public static boolean getIsEnabled() {
+        return EvergreenWarpsSupport.isEnabled() || isEnabled;
+    }
+
+    public static boolean isOlziePlayerWarpsEnabled() {
         return isEnabled;
     }
 
@@ -125,6 +130,9 @@ public class PlayerWarpsPlugin {
     }
 
     public static boolean isWarpLocked(Player player, String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.isWarpLocked(warpName);
+        }
         final boolean[] locked = {false};
         PlayerWarpsAPI.getInstance(api -> {
             if (api != null) {
@@ -139,6 +147,9 @@ public class PlayerWarpsPlugin {
      * Returns the average rating for a given warp name, or -1 if not available.
      */
     public static double getWarpAverageRating(String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.getWarpAverageRating(warpName);
+        }
         if (!isEnabled || warpName == null || warpName.isEmpty()) return -1;
         final double[] avg = {-1};
         PlayerWarpsAPI.getInstance(api -> {
@@ -158,6 +169,9 @@ public class PlayerWarpsPlugin {
      * Returns the total number of ratings for a given warp name, or -1 if not available.
      */
     public static int getWarpTotalRatings(String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.getWarpTotalRatings(warpName);
+        }
         if (!isEnabled || warpName == null || warpName.isEmpty()) return -1;
         final int[] total = {-1};
         PlayerWarpsAPI.getInstance(api -> {
@@ -173,11 +187,27 @@ public class PlayerWarpsPlugin {
         return total[0];
     }
 
+    public static int getWarpVisits(String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.getWarpVisits(warpName);
+        }
+        if (!isEnabled || warpName == null || warpName.isEmpty()) return 0;
+        Warp pwWarp = getAllWarps().stream()
+                .filter(w -> w.getWarpName().equalsIgnoreCase(warpName))
+                .findFirst()
+                .orElse(null);
+        return (pwWarp != null && pwWarp.getWarpVisit() != null) ? pwWarp.getWarpVisit().getWarpVisits() : 0;
+    }
+
     /**
      * Checks asynchronously if a warp is a favourite for the given player.
      * The result is returned via the callback.
      */
     public static void isFavourite(Player player, String warpName, Consumer<Boolean> callback) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            callback.accept(EvergreenWarpsSupport.isFavourite(player, warpName));
+            return;
+        }
         if (!isEnabled || player == null || warpName == null) {
             callback.accept(false);
             return;
@@ -199,6 +229,9 @@ public class PlayerWarpsPlugin {
      * Returns a list of warp names owned by the given player.
      */
     public static List<String> getPlayerWarpNames(Player player) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.getPlayerWarpNames(player);
+        }
         PlayerWarpsAPI api = getAPI();
         if (api == null || player == null) return Collections.emptyList();
         WPlayer wPlayer = api.getWarpPlayer(player.getUniqueId());

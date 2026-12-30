@@ -17,7 +17,6 @@ import me.perch.shopfinder.utils.log.Logger;
 import me.perch.shopfinder.utils.warp.EssentialWarpsUtil;
 import me.perch.shopfinder.utils.warp.PlayerWarpsUtil;
 import me.perch.shopfinder.utils.warp.WGRegionUtils;
-import com.olziedev.playerwarps.api.warp.Warp;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import io.papermc.lib.PaperLib;
@@ -644,12 +643,12 @@ public class FoundShopsMenu extends PaginatedMenu {
                 break;
             case 2:
                 if (PlayerWarpsPlugin.getIsEnabled()) {
-                    Warp nearestPlayerWarp = PlayerWarpsUtil.findNearestWarp(
+                    String nearestPlayerWarp = PlayerWarpsUtil.findNearestWarpName(
                             foundShop.getShopLocation(),
                             viewingPlayer,
                             foundShop.getShopOwner()
                     );
-                    return (nearestPlayerWarp != null) ? nearestPlayerWarp.getWarpName()
+                    return (nearestPlayerWarp != null) ? nearestPlayerWarp
                             : configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG;
                 }
                 break;
@@ -714,16 +713,7 @@ public class FoundShopsMenu extends PaginatedMenu {
         // --- NEW PW API VISIT FETCHING ---
         String visitsText = "0";
         if (cachedWarp != null && !cachedWarp.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG) && configProvider.NEAREST_WARP_MODE == 2) {
-            // Fetch directly from the PlayerWarps cached list to avoid async API callbacks inside the lore builder
-            Warp pwWarp = PlayerWarpsPlugin.getAllWarps().stream()
-                    .filter(w -> w.getWarpName().equalsIgnoreCase(cachedWarp))
-                    .findFirst()
-                    .orElse(null);
-
-            if (pwWarp != null) {
-                // Gets the visit count straight from the PlayerWarps JSON data
-                visitsText = String.valueOf(pwWarp.getWarpVisit().getWarpVisits());
-            }
+            visitsText = String.valueOf(PlayerWarpsPlugin.getWarpVisits(cachedWarp));
         } else {
             // Fallback to your internal tracker if PlayerWarps isn't being used
             visitsText = String.valueOf(ShopSearchActivityStorageUtil.getPlayerVisitCount(shop.getShopLocation()));

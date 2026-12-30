@@ -3,6 +3,7 @@ package me.perch.shopfinder.utils.warp;
 import com.olziedev.playerwarps.api.PlayerWarpsAPI;
 import com.olziedev.playerwarps.api.events.warp.PlayerWarpTeleportEvent;
 import com.olziedev.playerwarps.api.warp.Warp;
+import me.perch.shopfinder.dependencies.EvergreenWarpsSupport;
 import me.perch.shopfinder.dependencies.PlayerWarpsPlugin;
 import me.perch.shopfinder.FindItemAddOn;
 import me.perch.shopfinder.utils.ExcludedWarpsUtil;
@@ -18,6 +19,15 @@ import java.util.UUID;
 
 @UtilityClass
 public class PlayerWarpsUtil {
+
+    @Nullable
+    public static String findNearestWarpName(Location shopLocation, Player player, UUID shopOwner) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.findNearestWarpName(shopLocation, player, shopOwner);
+        }
+        Warp w = findNearestWarp(shopLocation, player, shopOwner);
+        return w != null ? w.getWarpName() : null;
+    }
 
     @Nullable
     public static Warp findNearestWarp(Location shopLocation, Player player, UUID shopOwner) {
@@ -82,6 +92,9 @@ public class PlayerWarpsUtil {
     }
 
     public static boolean isOwner(Player player, String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            return EvergreenWarpsSupport.isOwner(player, warpName);
+        }
         Warp warp = PlayerWarpsPlugin.getAllWarps().stream()
                 .filter(w -> w.getWarpName().equalsIgnoreCase(warpName))
                 .findFirst()
@@ -91,6 +104,10 @@ public class PlayerWarpsUtil {
     }
 
     public static void executeWarpPlayer(Player player, String warpName) {
+        if (EvergreenWarpsSupport.isEnabled()) {
+            EvergreenWarpsSupport.teleportPlayer(player, warpName);
+            return;
+        }
         PlayerWarpsAPI.getInstance(api -> {
             Warp playerWarp = api.getPlayerWarp(warpName, player);
             if (playerWarp != null) {

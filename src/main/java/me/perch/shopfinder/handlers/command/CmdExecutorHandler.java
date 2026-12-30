@@ -1,6 +1,5 @@
 package me.perch.shopfinder.handlers.command;
 
-import com.olziedev.playerwarps.api.warp.Warp;
 import me.kodysimpson.simpapi.colors.ColorTranslator;
 import me.perch.shopfinder.FindItemAddOn;
 import me.perch.shopfinder.config.ConfigSetup;
@@ -72,7 +71,7 @@ public class CmdExecutorHandler {
         Map<FoundShopItemModel, Boolean> hasWarpCache = new IdentityHashMap<>(shops.size());
         for (FoundShopItemModel shop : shops) {
             boolean hasWarp = usePW
-                    ? PlayerWarpsUtil.findNearestWarp(shop.getShopLocation(), player, shop.getShopOwner()) != null
+                    ? PlayerWarpsUtil.findNearestWarpName(shop.getShopLocation(), player, shop.getShopOwner()) != null
                     : EssentialWarpsUtil.findNearestWarp(shop.getShopLocation()) != null;
             hasWarpCache.put(shop, hasWarp);
         }
@@ -115,8 +114,8 @@ public class CmdExecutorHandler {
                 return w != null && !StringUtils.isEmpty(w);
             }
             case 2 -> {
-                Warp w = PlayerWarpsUtil.findNearestWarp(loc, player, shop.getShopOwner());
-                return w != null && !StringUtils.isEmpty(w.getWarpName());
+                String w = PlayerWarpsUtil.findNearestWarpName(loc, player, shop.getShopOwner());
+                return w != null && !StringUtils.isEmpty(w);
             }
             case 3 -> {
                 String r = new WGRegionUtils().findNearestWGRegion(loc);

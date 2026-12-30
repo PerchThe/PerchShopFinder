@@ -6,6 +6,7 @@ authors: [KayaLambrex, Dypel]
 softdepend:
   - QuickShop
   - QuickShop-Hikari
+  - EvergreenWarps
   - PlayerWarps
   - WorldGuard
   - Essentials

@@ -303,7 +303,7 @@ public final class FindItemAddOn extends JavaPlugin {
 
     private void initExternalPluginEventListeners() {
         Logger.logInfo("Registering external plugin event listeners");
-        if (PlayerWarpsPlugin.getIsEnabled()) {
+        if (PlayerWarpsPlugin.isOlziePlayerWarpsEnabled()) {
             this.getServer().getPluginManager().registerEvents(new PWPlayerWarpRemoveEventListener(), this);
             this.getServer().getPluginManager().registerEvents(new PWPlayerWarpCreateEventListener(), this);
         }
