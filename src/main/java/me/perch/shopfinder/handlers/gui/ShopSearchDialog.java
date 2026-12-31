@@ -56,6 +56,7 @@ public final class ShopSearchDialog {
                 .width(20)
                 .height(20)
                 .build());
+        bodies.add(DialogBody.plainMessage(color(title), 320));
 
         bodies.add(DialogBody.plainMessage(color(subtitle), 320));
 
@@ -146,7 +147,7 @@ public final class ShopSearchDialog {
                 .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(color(title))
+                .base(DialogBase.builder(Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
