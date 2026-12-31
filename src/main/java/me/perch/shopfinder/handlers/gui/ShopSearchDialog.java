@@ -40,7 +40,7 @@ public final class ShopSearchDialog {
     }
 
     public static void open(Player player, boolean isBuying, String statusMessage) {
-        String title = isBuying ? "&8• &#48ab76Where To Buy &8•" : "&8• &#48ab76Where To Sell &8•";
+        String title = isBuying ? "&#48ab76Where To Buy" : "&#48ab76Where To Sell";
         String header = isBuying ? "&#48ab76Find Shops Selling Items" : "&#48ab76Find Shops Buying Items";
         String subtitle = isBuying
                 ? "&fSearch all player shops by item, enchantment, potion, or tag.\n&7Typos are handled automatically!"
