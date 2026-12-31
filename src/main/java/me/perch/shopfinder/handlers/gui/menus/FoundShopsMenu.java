@@ -116,8 +116,15 @@ public class FoundShopsMenu extends PaginatedMenu {
         return hash ^ (hash >>> 7) ^ (hash >>> 4);
     }
 
+    private boolean isOutOfStockMode() {
+        return "oos".equalsIgnoreCase(playerMenuUtility.getOriginCommand());
+    }
+
     @Override
     public String getMenuName() {
+        if (isOutOfStockMode()) {
+            return ColorTranslator.translateColorCodes("         &8• &#48ab76Out-of-Stock Shops &8•");
+        }
         if (!StringUtils.isEmpty(configProvider.SHOP_SEARCH_GUI_TITLE)) {
             return ColorTranslator.translateColorCodes(configProvider.SHOP_SEARCH_GUI_TITLE);
         } else {
@@ -145,6 +152,8 @@ public class FoundShopsMenu extends PaginatedMenu {
                 player.performCommand("wtbmenu");
             } else if ("wtsmenu".equalsIgnoreCase(origin)) {
                 player.performCommand("wtsmenu");
+            } else {
+                player.closeInventory();
             }
             return;
         }
@@ -208,6 +217,10 @@ public class FoundShopsMenu extends PaginatedMenu {
     }
 
     private void handleShopItemClick(@NotNull InventoryClickEvent event, Player player, FoundShopItemModel foundShop) {
+        if (isOutOfStockMode()) {
+            handleOutOfStockClick(event, player, foundShop);
+            return;
+        }
         if (configProvider.TP_PLAYER_DIRECTLY_TO_SHOP) {
             Location directShopLocation = foundShop.getShopLocation();
             handleDirectShopTeleport(player, directShopLocation);
@@ -258,6 +271,79 @@ public class FoundShopsMenu extends PaginatedMenu {
         }
         handleCustomCommands(player, foundShop.getShopLocation());
         player.closeInventory();
+    }
+
+    private void handleOutOfStockClick(@NotNull InventoryClickEvent event, Player player, FoundShopItemModel foundShop) {
+        Location shopLoc = foundShop.getShopLocation();
+        String colour = HighlightColourManager.getColour(player.getUniqueId());
+        String nearestWarp = null;
+        CachedShopData c = menuDataCache.get(foundShop);
+        if (c != null) nearestWarp = c.nearestWarp();
+        if (nearestWarp == null) nearestWarp = getNearestWarpInfo(foundShop);
+
+        boolean validWarp = nearestWarp != null
+                && !nearestWarp.isEmpty()
+                && !nearestWarp.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG)
+                && !nearestWarp.equals(configProvider.NO_WG_REGION_NEAR_SHOP_ERROR_MSG)
+                && !nearestWarp.equals("Checking...");
+
+        boolean sameWorld = shopLoc != null && shopLoc.getWorld() != null
+                && player.getWorld().equals(shopLoc.getWorld());
+        boolean isNearby = sameWorld && player.getLocation().distanceSquared(shopLoc) <= 160.0 * 160.0;
+        boolean highlightOnly = event.isRightClick() || isNearby || !validWarp;
+
+        player.closeInventory();
+
+        if (highlightOnly) {
+            if (isNearby && shopLoc.getWorld().isChunkLoaded(shopLoc.getBlockX() >> 4, shopLoc.getBlockZ() >> 4)) {
+                ShopHighlighter.highlightAndGuide(player, shopLoc, 600, FindItemAddOn.getInstance(), colour);
+                player.sendMessage(ColorTranslator.translateColorCodes(
+                        "&#48ab76Shops &8| &fHighlighting your out-of-stock shop at &#7db597"
+                                + shopLoc.getBlockX() + ", " + shopLoc.getBlockY() + ", " + shopLoc.getBlockZ() + "&f."));
+            } else if (shopLoc != null && shopLoc.getWorld() != null) {
+                sendClickableShopCoords(player, shopLoc, validWarp ? nearestWarp : null);
+            }
+            return;
+        }
+
+        // Left Click on a distant OOS shop with a nearby warp -> warp + highlight
+        Location preWarpLoc = player.getLocation().clone();
+        handleWarpTeleport(player, nearestWarp);
+        if (shopLoc != null && shopLoc.getWorld() != null) {
+            Bukkit.getScheduler().runTaskLater(FindItemAddOn.getInstance(), () -> {
+                if (!player.isOnline()) return;
+                Location now = player.getLocation();
+                if (now.getWorld() == null || !now.getWorld().equals(shopLoc.getWorld())) return;
+                boolean moved = !now.getWorld().equals(preWarpLoc.getWorld())
+                        || now.distanceSquared(preWarpLoc) > 9.0;
+                double distSq = now.distanceSquared(shopLoc);
+                if (distSq > 160.0 * 160.0 || (!moved && distSq > 128.0 * 128.0)) return;
+                if (!shopLoc.getWorld().isChunkLoaded(shopLoc.getBlockX() >> 4, shopLoc.getBlockZ() >> 4)) return;
+                ShopHighlighter.highlightAndGuide(player, shopLoc, 600, FindItemAddOn.getInstance(), colour);
+            }, 30L);
+        }
+    }
+
+    private void sendClickableShopCoords(Player player, Location shopLoc, String warpName) {
+        String world = shopLoc.getWorld() != null ? shopLoc.getWorld().getName() : "world";
+        String coords = shopLoc.getBlockX() + " " + shopLoc.getBlockY() + " " + shopLoc.getBlockZ();
+        String niceCoords = shopLoc.getBlockX() + ", " + shopLoc.getBlockY() + ", " + shopLoc.getBlockZ();
+        var legacy = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.builder()
+                .character('&').hexColors().build();
+        net.kyori.adventure.text.Component msg = legacy.deserialize(
+                "&#48ab76Shops &8| &fOut-of-stock shop &7(" + world + "): &f" + niceCoords + " ")
+                .append(legacy.deserialize("&#7db597[Copy Coords]")
+                        .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(
+                                legacy.deserialize("&#7db597Click here &fto copy &7" + coords)))
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.copyToClipboard(coords)));
+        if (warpName != null && !warpName.isBlank()) {
+            msg = msg.append(legacy.deserialize(" &8• "))
+                    .append(legacy.deserialize("&#48ab76[/w " + warpName + "]")
+                            .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(
+                                    legacy.deserialize("&#7db597Click here &fto warp to &#48ab76" + warpName)))
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/w " + warpName)));
+        }
+        player.sendMessage(msg);
     }
 
     private void handleDirectShopTeleport(@NotNull Player player, Location shopLocation) {
@@ -589,7 +675,19 @@ public class FoundShopsMenu extends PaginatedMenu {
             lore.add(ColorTranslator.translateColorCodes(processed));
         }
 
-        if (configProvider.TP_PLAYER_DIRECTLY_TO_SHOP
+        if (isOutOfStockMode()) {
+            boolean hasWarp = cachedWarp != null && !cachedWarp.isEmpty()
+                    && !cachedWarp.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG)
+                    && !cachedWarp.equals(configProvider.NO_WG_REGION_NEAR_SHOP_ERROR_MSG)
+                    && !cachedWarp.equals("Checking...");
+            lore.add("");
+            if (hasWarp) {
+                lore.add(ColorTranslator.translateColorCodes("&#7db597Left Click &fto warp & highlight"));
+                lore.add(ColorTranslator.translateColorCodes("&#7db597Right Click &fto highlight here"));
+            } else {
+                lore.add(ColorTranslator.translateColorCodes("&#7db597Left Click &fto highlight or copy coords"));
+            }
+        } else if (configProvider.TP_PLAYER_DIRECTLY_TO_SHOP
                 && playerMenuUtility.getOwner().hasPermission(PlayerPermsEnum.FINDITEM_SHOPTP.value())) {
             lore.add(ColorTranslator.translateColorCodes(configProvider.CLICK_TO_TELEPORT_MSG));
         }

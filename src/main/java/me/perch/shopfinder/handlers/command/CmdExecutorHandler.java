@@ -470,7 +470,9 @@ public class CmdExecutorHandler {
     }
 
     public void openShopMenu(Player player, List<FoundShopItemModel> searchResultList, boolean synchronize, String errorMsg, String originCommand, boolean isBuying) {
-        searchResultList = filterRequireNearbyWarp(searchResultList, player);
+        if (!"oos".equalsIgnoreCase(originCommand)) {
+            searchResultList = filterRequireNearbyWarp(searchResultList, player);
+        }
 
         if (!searchResultList.isEmpty()) {
             List<FoundShopItemModel> finalList;
@@ -916,7 +918,7 @@ public class CmdExecutorHandler {
                                     outOfStockModels,
                                     false,
                                     "&cYou have no out-of-stock shops.",
-                                    "wtsmenu",
+                                    "oos",
                                     false
                             )
                     );

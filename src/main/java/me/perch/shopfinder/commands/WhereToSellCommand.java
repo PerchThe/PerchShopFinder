@@ -147,10 +147,8 @@ public class WhereToSellCommand implements CommandExecutor {
         }
 
         if (args.length == 0) {
-            Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(getClass()), () -> {
-                player.sendMessage(ColorTranslator.translateColorCodes("&cInvalid item, redirecting to menu."));
-                player.performCommand("wtsmenu");
-            });
+            Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(getClass()), () ->
+                    me.perch.shopfinder.handlers.gui.ShopSearchDialog.open(player, false));
             return true;
         }
 

@@ -151,10 +151,8 @@ public class WhereToBuyCommand implements CommandExecutor {
         }
 
         if (args.length == 0) {
-            Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(getClass()), () -> {
-                player.sendMessage(ColorTranslator.translateColorCodes("&cInvalid item, redirecting to menu."));
-                player.performCommand("wtbmenu");
-            });
+            Bukkit.getScheduler().runTask(JavaPlugin.getProvidingPlugin(getClass()), () ->
+                    me.perch.shopfinder.handlers.gui.ShopSearchDialog.open(player, true));
             return true;
         }
 
