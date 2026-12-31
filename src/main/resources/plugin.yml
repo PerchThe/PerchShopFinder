@@ -7,7 +7,6 @@ softdepend:
   - QuickShop
   - QuickShop-Hikari
   - EvergreenWarps
-  - PlayerWarps
   - WorldGuard
   - Essentials
   - ProtocolLib

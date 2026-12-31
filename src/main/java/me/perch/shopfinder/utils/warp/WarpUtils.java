@@ -19,7 +19,6 @@
 package me.perch.shopfinder.utils.warp;
 
 import me.perch.shopfinder.dependencies.EssentialsXPlugin;
-import me.perch.shopfinder.dependencies.PlayerWarpsPlugin;
 import me.perch.shopfinder.FindItemAddOn;
 
 /**
@@ -31,11 +30,6 @@ public class WarpUtils {
             if(FindItemAddOn.getConfigProvider().NEAREST_WARP_MODE == 1
                     && EssentialsXPlugin.isEnabled()) {
                 EssentialsXPlugin.updateAllWarps();
-
-            }
-            else if(FindItemAddOn.getConfigProvider().NEAREST_WARP_MODE == 2
-                    && PlayerWarpsPlugin.getIsEnabled()) {
-                PlayerWarpsPlugin.updateAllWarpsFromAPI();
             }
         }
     }

@@ -18,7 +18,6 @@ repositories {
     maven { url 'https://repo.codemc.io/repository/maven-public/' }
     maven { url 'https://repo.essentialsx.net/releases/' }
     maven { url 'https://repo.essentialsx.net/snapshots/' }
-    maven { url 'https://repo.olziedev.com/' }
     maven { url 'https://maven.enginehub.org/repo/' }
     maven { url 'https://repo.extendedclip.com/releases/' }
 }
@@ -49,7 +48,6 @@ dependencies {
         exclude group: 'org.spigotmc', module: 'spigot-api'
         exclude group: 'org.bukkit', module: 'bukkit'
     }
-    compileOnly "com.olziedev:playerwarps-api:7.7.1"
     compileOnly("com.sk89q.worldguard:worldguard-bukkit:7.0.7") {
         exclude group: 'com.google.code.findbugs', module: 'annotations'
         exclude group: 'net.java.truecommons', module: 'truecommons-logging'

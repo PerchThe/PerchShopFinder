@@ -14,8 +14,6 @@ import me.perch.shopfinder.dependencies.WGPlugin;
 import me.perch.shopfinder.handlers.command.CmdExecutorHandler;
 import me.perch.shopfinder.handlers.gui.PlayerMenuUtility;
 import me.perch.shopfinder.listeners.MenuListener;
-import me.perch.shopfinder.listeners.PWPlayerWarpCreateEventListener;
-import me.perch.shopfinder.listeners.PWPlayerWarpRemoveEventListener;
 import me.perch.shopfinder.listeners.PlayerCommandSendEventListener;
 import me.perch.shopfinder.listeners.PlayerJoinEventListener;
 import me.perch.shopfinder.listeners.PluginEnableEventListener;
@@ -246,8 +244,6 @@ public final class FindItemAddOn extends JavaPlugin {
         EssentialsXPlugin.setup();
         WGPlugin.setup();
 
-        initExternalPluginEventListeners();
-
         claimBuySellAliases();
 
         Logger.logInfo("Registering tasks");
@@ -299,14 +295,6 @@ public final class FindItemAddOn extends JavaPlugin {
         this.getServer().getPluginManager().registerEvents(new PlayerCommandSendEventListener(), this);
         this.getServer().getPluginManager().registerEvents(new MenuListener(), this);
         this.getServer().getPluginManager().registerEvents(new PlayerJoinEventListener(), this);
-    }
-
-    private void initExternalPluginEventListeners() {
-        Logger.logInfo("Registering external plugin event listeners");
-        if (PlayerWarpsPlugin.isOlziePlayerWarpsEnabled()) {
-            this.getServer().getPluginManager().registerEvents(new PWPlayerWarpRemoveEventListener(), this);
-            this.getServer().getPluginManager().registerEvents(new PWPlayerWarpCreateEventListener(), this);
-        }
     }
 
     public static void initConfigProvider() {
