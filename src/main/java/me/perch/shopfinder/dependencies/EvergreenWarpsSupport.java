@@ -23,6 +23,7 @@ import java.util.UUID;
 public final class EvergreenWarpsSupport {
 
     private static volatile boolean enabled = false;
+    private static volatile Plugin hookedPlugin;
     private static Object warpManager;
     private static Method mGetAllWarps;
     private static Method mGetWarp;
@@ -39,12 +40,16 @@ public final class EvergreenWarpsSupport {
         Plugin ew = Bukkit.getPluginManager().getPlugin("EvergreenWarps");
         if (ew == null || !ew.isEnabled()) {
             enabled = false;
+            hookedPlugin = null;
+            warpManager = null;
             return;
         }
         try {
             Object mgr = ew.getClass().getMethod("getWarpManager").invoke(ew);
             if (mgr == null) return;
             warpManager = mgr;
+            hookedPlugin = ew;
+            warpCls = null;
             Class<?> cls = mgr.getClass();
             mGetAllWarps = cls.getMethod("getAllWarps");
             mGetWarp = cls.getMethod("getWarp", String.class);
@@ -54,14 +59,20 @@ public final class EvergreenWarpsSupport {
             Logger.logInfo("Found EvergreenWarps (native warp backend enabled)");
         } catch (Throwable t) {
             enabled = false;
+            hookedPlugin = null;
             Logger.logError("Failed hooking EvergreenWarps: " + t.getMessage());
         }
     }
 
     public static boolean isEnabled() {
-        if (!enabled) {
-            Plugin ew = Bukkit.getPluginManager().getPlugin("EvergreenWarps");
-            if (ew != null && ew.isEnabled()) setup();
+        Plugin ew = Bukkit.getPluginManager().getPlugin("EvergreenWarps");
+        if (ew == null || !ew.isEnabled()) {
+            enabled = false;
+            hookedPlugin = null;
+            return false;
+        }
+        if (!enabled || hookedPlugin != ew) {
+            setup();
         }
         return enabled;
     }
