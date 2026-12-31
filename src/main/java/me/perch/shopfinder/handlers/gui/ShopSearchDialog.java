@@ -51,7 +51,6 @@ public final class ShopSearchDialog {
 
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(DialogBody.item(makeGlowingIcon(iconMat))
-                .description(DialogBody.plainMessage(color(header), 210))
                 .showDecorations(false)
                 .showTooltip(false)
                 .width(20)
