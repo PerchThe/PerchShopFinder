@@ -56,7 +56,7 @@ public final class ShopSearchDialog {
                 .width(20)
                 .height(20)
                 .build());
-        bodies.add(DialogBody.plainMessage(color(title), 320));
+        bodies.add(DialogBody.plainMessage(color("&8• " + title + " &8•"), 320));
 
         bodies.add(DialogBody.plainMessage(color(subtitle), 320));
 
