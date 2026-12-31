@@ -12,6 +12,7 @@ import me.perch.shopfinder.dependencies.EssentialsXPlugin;
 import me.perch.shopfinder.dependencies.PlayerWarpsPlugin;
 import me.perch.shopfinder.dependencies.WGPlugin;
 import me.perch.shopfinder.handlers.command.CmdExecutorHandler;
+import me.perch.shopfinder.handlers.gui.Menu;
 import me.perch.shopfinder.handlers.gui.PlayerMenuUtility;
 import me.perch.shopfinder.listeners.MenuListener;
 import me.perch.shopfinder.listeners.PlayerCommandSendEventListener;
@@ -36,6 +37,8 @@ import me.kodysimpson.simpapi.command.SubCommand;
 import org.apache.commons.lang3.StringUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import com.ghostchu.quickshop.QuickShop;
@@ -184,6 +187,9 @@ public final class FindItemAddOn extends JavaPlugin {
         // Defer the heavy startup bits until the server has finished enabling plugins
         Bukkit.getScheduler().scheduleSyncDelayedTask(FindItemAddOn.getInstance(), this::runPluginStartupTasks);
 
+        // Close any stale ShopFinder menus left open across a hot-reload (old classloader holders included)
+        closeAllShopMenus();
+
         // Trial build gate (kept as-is)
         if (ENABLE_TRIAL_PERIOD) {
             Logger.logWarning("THIS IS A TRIAL BUILD!");
@@ -202,6 +208,9 @@ public final class FindItemAddOn extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Close and clear any open /wtb /wts /oos menus BEFORE listeners unregister so items can never be taken
+        closeAllShopMenus();
+
         // Clean up active shop highlight BlockDisplays and guide tasks
         ShopHighlighter.shutdown();
         playerMenuUtilityMap.clear();
@@ -217,6 +226,21 @@ public final class FindItemAddOn extends JavaPlugin {
             Logger.logError("Uh oh! Looks like either this plugin has crashed or you don't have QuickShop-Hikari or QuickShop-Reremake installed.");
         }
         Logger.logInfo("Bye!");
+    }
+
+    private void closeAllShopMenus() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                Inventory top = player.getOpenInventory().getTopInventory();
+                if (top == null) continue;
+                InventoryHolder holder = top.getHolder();
+                if (holder instanceof Menu
+                        || (holder != null && holder.getClass().getName().startsWith("me.perch.shopfinder."))) {
+                    top.clear();
+                    player.closeInventory();
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     private void runPluginStartupTasks() {
