@@ -78,7 +78,7 @@ public final class ShopSearchDialog {
 
         List<ActionButton> buttons = new ArrayList<>();
 
-        buttons.add(ActionButton.builder(color("&#48ab76Search Shops"))
+        buttons.add(ActionButton.builder(color("&fSearch Shops"))
                 .tooltip(color("&#48ab76Search Shops\n&fRuns &#7db597/" + baseCmd + " <item> &ffor your query above.\n\n&#7db597Click here &fto search."))
                 .width(152)
                 .action(DialogAction.customClick((res, aud) -> {
@@ -95,7 +95,7 @@ public final class ShopSearchDialog {
                 }, opts))
                 .build());
 
-        buttons.add(ActionButton.builder(color("&#7db597Search Held Item"))
+        buttons.add(ActionButton.builder(color("&fSearch Held Item"))
                 .tooltip(color("&#48ab76Search Held Item\n&fSearches shops for the item in your main hand.\n\n&#7db597Click here &fto search."))
                 .width(152)
                 .action(DialogAction.customClick((res, aud) -> {
@@ -108,7 +108,7 @@ public final class ShopSearchDialog {
                 }, opts))
                 .build());
 
-        buttons.add(ActionButton.builder(color("&#7db597Search Inventory"))
+        buttons.add(ActionButton.builder(color("&fSearch Inventory"))
                 .tooltip(color("&#48ab76Search Inventory\n&fFinds shops matching any item in your inventory.\n\n&#7db597Click here &fto search."))
                 .width(152)
                 .action(DialogAction.customClick((res, aud) -> {
@@ -121,7 +121,7 @@ public final class ShopSearchDialog {
                 }, opts))
                 .build());
 
-        buttons.add(ActionButton.builder(color("&#7db597Browse Categories"))
+        buttons.add(ActionButton.builder(color("&fBrowse Categories"))
                 .tooltip(color("&#48ab76Browse Categories\n&fOpens the visual category browser (/" + menuCmd + ").\n\n&#7db597Click here &fto browse."))
                 .width(152)
                 .action(DialogAction.customClick((res, aud) -> {
@@ -134,7 +134,7 @@ public final class ShopSearchDialog {
                 }, opts))
                 .build());
 
-        ActionButton closeBtn = ActionButton.builder(color("&cClose"))
+        ActionButton closeBtn = ActionButton.builder(color("&#ffb3b3Close"))
                 .tooltip(color("&#7db597Click here &fto close."))
                 .width(120)
                 .action(DialogAction.customClick((res, aud) -> {
