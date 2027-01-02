@@ -528,10 +528,13 @@ public class CmdExecutorHandler {
             }
 
             if (synchronize) {
+                Map<FoundShopItemModel, FoundShopsMenu.CachedShopData> precomputed =
+                        FoundShopsMenu.precomputeShopData(player, finalList);
                 Bukkit.getScheduler().runTask(FindItemAddOn.getInstance(), () -> {
+                    if (!player.isOnline()) return;
                     PlayerMenuUtility util = FindItemAddOn.getPlayerMenuUtility(player);
                     util.setOriginCommand(originCommand);
-                    FoundShopsMenu menu = new FoundShopsMenu(util, finalList, isBuying);
+                    FoundShopsMenu menu = new FoundShopsMenu(util, finalList, isBuying, precomputed);
                     menu.open(finalList);
                 });
             } else {
@@ -583,10 +586,13 @@ public class CmdExecutorHandler {
                     });
 
             if (synchronize) {
+                Map<FoundShopItemModel, FoundShopsMenu.CachedShopData> precomputed =
+                        FoundShopsMenu.precomputeShopData(player, sortedAndRandomizedList);
                 Bukkit.getScheduler().runTask(FindItemAddOn.getInstance(), () -> {
+                    if (!player.isOnline()) return;
                     PlayerMenuUtility util = FindItemAddOn.getPlayerMenuUtility(player);
                     util.setOriginCommand(originCommand);
-                    FoundShopsMenu menu = new FoundShopsMenu(util, sortedAndRandomizedList, false);
+                    FoundShopsMenu menu = new FoundShopsMenu(util, sortedAndRandomizedList, false, precomputed);
                     menu.open(sortedAndRandomizedList);
                 });
             } else {

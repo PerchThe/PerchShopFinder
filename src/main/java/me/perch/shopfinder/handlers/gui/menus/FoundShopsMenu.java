@@ -60,7 +60,7 @@ public class FoundShopsMenu extends PaginatedMenu {
     // Stores: <ShopItem, Data>
     private final Map<FoundShopItemModel, CachedShopData> menuDataCache = new ConcurrentHashMap<>();
 
-    private boolean hasBeenSorted = false;
+    private volatile boolean hasBeenSorted = false;
     private BukkitTask loadingTask;
     private int currentRenderId = 0;
 
@@ -71,6 +71,11 @@ public class FoundShopsMenu extends PaginatedMenu {
     private final int playerRandomSeed;
 
     public FoundShopsMenu(PlayerMenuUtility playerMenuUtility, List<FoundShopItemModel> searchResult, boolean isBuying) {
+        this(playerMenuUtility, searchResult, isBuying, null);
+    }
+
+    public FoundShopsMenu(PlayerMenuUtility playerMenuUtility, List<FoundShopItemModel> searchResult,
+                          boolean isBuying, Map<FoundShopItemModel, CachedShopData> precomputedCache) {
         super(playerMenuUtility, searchResult);
         configProvider = FindItemAddOn.getConfigProvider();
         this.isBuying = isBuying;
@@ -85,11 +90,91 @@ public class FoundShopsMenu extends PaginatedMenu {
             for (int i = 0; i < list.size(); i++) {
                 this.initialOrder.put(list.get(i), i);
             }
+            if (precomputedCache != null && !precomputedCache.isEmpty()) {
+                this.menuDataCache.putAll(precomputedCache);
+                sortShopsByFavourites(list);
+                this.hasBeenSorted = true;
+            }
         }
     }
 
     public FoundShopsMenu(PlayerMenuUtility playerMenuUtility, List<FoundShopItemModel> searchResult) {
-        this(playerMenuUtility, searchResult, false);
+        this(playerMenuUtility, searchResult, false, null);
+    }
+
+    /**
+     * Precomputes nearest warp, favourite status, and shop owner name off the main thread
+     * before the GUI opens so favourited warps appear immediately on Frame 1 with zero flicker.
+     */
+    public static Map<FoundShopItemModel, CachedShopData> precomputeShopData(Player viewer, List<FoundShopItemModel> shops) {
+        Map<FoundShopItemModel, CachedShopData> out = new ConcurrentHashMap<>();
+        if (viewer == null || shops == null || shops.isEmpty()) return out;
+        ConfigProvider cfg = FindItemAddOn.getConfigProvider();
+        long now = System.currentTimeMillis();
+        boolean checkFav = cfg.NEAREST_WARP_MODE == 2 && PlayerWarpsPlugin.getIsEnabled();
+        for (FoundShopItemModel shop : shops) {
+            String warp = resolveNearestWarpStatic(shop, viewer, cfg);
+            boolean isFav = false;
+            if (checkFav && isValidWarpName(warp, cfg)) {
+                isFav = me.perch.shopfinder.dependencies.EvergreenWarpsSupport.isFavourite(viewer, warp);
+            }
+            String owner = resolveOwnerNameStatic(shop.getShopOwner());
+            out.put(shop, new CachedShopData(warp, isFav, owner, now));
+        }
+        return out;
+    }
+
+    private static boolean isValidWarpName(String warpName, ConfigProvider cfg) {
+        return warpName != null
+                && !warpName.isEmpty()
+                && !warpName.equals("Checking...")
+                && !warpName.equals(cfg.NO_WARP_NEAR_SHOP_ERROR_MSG)
+                && !warpName.equals(cfg.NO_WG_REGION_NEAR_SHOP_ERROR_MSG);
+    }
+
+    private static String resolveNearestWarpStatic(FoundShopItemModel foundShop, Player viewingPlayer, ConfigProvider cfg) {
+        switch (cfg.NEAREST_WARP_MODE) {
+            case 1 -> {
+                if (EssentialsXPlugin.isEnabled()) {
+                    String nearestEWarp = EssentialWarpsUtil.findNearestWarp(foundShop.getShopLocation());
+                    return (nearestEWarp != null && !StringUtils.isEmpty(nearestEWarp)) ? nearestEWarp
+                            : cfg.NO_WARP_NEAR_SHOP_ERROR_MSG;
+                }
+            }
+            case 2 -> {
+                if (PlayerWarpsPlugin.getIsEnabled()) {
+                    String nearestPlayerWarp = PlayerWarpsUtil.findNearestWarpName(
+                            foundShop.getShopLocation(),
+                            viewingPlayer,
+                            foundShop.getShopOwner()
+                    );
+                    return (nearestPlayerWarp != null) ? nearestPlayerWarp
+                            : cfg.NO_WARP_NEAR_SHOP_ERROR_MSG;
+                }
+            }
+            case 3 -> {
+                if (WGPlugin.isEnabled()) {
+                    String nearestWGRegion = new WGRegionUtils().findNearestWGRegion(foundShop.getShopLocation());
+                    return (nearestWGRegion != null && !StringUtils.isEmpty(nearestWGRegion)) ? nearestWGRegion
+                            : cfg.NO_WG_REGION_NEAR_SHOP_ERROR_MSG;
+                }
+            }
+            default -> Logger.logDebugInfo("Invalid value in 'nearest-warp-mode' in config.yml!");
+        }
+        return cfg.NO_WARP_NEAR_SHOP_ERROR_MSG;
+    }
+
+    private static String resolveOwnerNameStatic(UUID ownerId) {
+        if (ownerId == null) return "Admin";
+        String cached = ownerNameCache.get(ownerId);
+        if (cached != null) return cached;
+
+        String name = "Unknown";
+        OfflinePlayer op = Bukkit.getOfflinePlayer(ownerId);
+        if (op.getName() != null) name = op.getName();
+
+        ownerNameCache.put(ownerId, name);
+        return name;
     }
 
     // Mathematical zero-memory stable randomizer
@@ -174,28 +259,34 @@ public class FoundShopsMenu extends PaginatedMenu {
                     CachedShopData cached = menuDataCache.get(foundShop);
                     String nearestWarp = (cached != null) ? cached.nearestWarp : getNearestWarpInfo(foundShop);
 
-                    if (nearestWarp != null && !nearestWarp.isEmpty()
-                            && !nearestWarp.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG)) {
-
-                        // 1. Run the command to update backend
+                    if (isValidWarpName(nearestWarp, configProvider)) {
+                        // 1. Toggle in EvergreenWarps synchronously on the main thread (also sends chat confirmation)
                         player.performCommand("w favorite " + nearestWarp);
 
-                        // 2. OPTIMISTIC UPDATE:
-                        boolean currentStatus = (cached != null) && cached.isFav;
-                        boolean newStatus = !currentStatus;
+                        // 2. Read the authoritative favourite state straight from EvergreenWarps so UI never desyncs
+                        boolean actualFav = me.perch.shopfinder.dependencies.EvergreenWarpsSupport.isEnabled()
+                                ? me.perch.shopfinder.dependencies.EvergreenWarpsSupport.isFavourite(player, nearestWarp)
+                                : !((cached != null) && cached.isFav);
 
+                        long now = System.currentTimeMillis();
                         String ownerName = (cached != null) ? cached.ownerName : resolveOwnerName(foundShop.getShopOwner());
+                        menuDataCache.put(foundShop, new CachedShopData(nearestWarp, actualFav, ownerName, now));
 
-                        // IMPORTANT: Set timestamp to NOW to prevent double-checks
-                        menuDataCache.put(foundShop, new CachedShopData(nearestWarp, newStatus, ownerName, System.currentTimeMillis()));
-
-                        // 3. Mark as NOT sorted so the next render triggers a re-sort
-                        hasBeenSorted = false;
-
-                        // 4. Re-open immediately.
-                        super.open(super.playerMenuUtility.getPlayerShopSearchResult());
-                    } else {
-                        super.open(super.playerMenuUtility.getPlayerShopSearchResult());
+                        // 3. Sync ALL other shops in this search sharing the same nearest warp
+                        List<FoundShopItemModel> allResults = super.playerMenuUtility.getPlayerShopSearchResult();
+                        if (allResults != null) {
+                            for (FoundShopItemModel other : allResults) {
+                                CachedShopData otherData = menuDataCache.get(other);
+                                if (otherData != null && otherData.nearestWarp != null
+                                        && otherData.nearestWarp.equalsIgnoreCase(nearestWarp)) {
+                                    menuDataCache.put(other, new CachedShopData(otherData.nearestWarp, actualFav, otherData.ownerName, now));
+                                }
+                            }
+                            // 4. Re-sort and re-render the current inventory in place (no window close/reopen flicker)
+                            sortShopsByFavourites(allResults);
+                            hasBeenSorted = true;
+                            renderCurrentPage(allResults);
+                        }
                     }
                     event.setCancelled(true);
                     return;
@@ -389,7 +480,7 @@ public class FoundShopsMenu extends PaginatedMenu {
         }
     }
 
-    private record CachedShopData(String nearestWarp, boolean isFav, String ownerName, long timestamp) {}
+    public record CachedShopData(String nearestWarp, boolean isFav, String ownerName, long timestamp) {}
 
     @Override
     public void setMenuItems(List<FoundShopItemModel> foundShops) {
@@ -409,12 +500,33 @@ public class FoundShopsMenu extends PaginatedMenu {
 
         if (foundShops == null || foundShops.isEmpty()) return;
 
-        // Trigger Async Sort
-        if (!hasBeenSorted && configProvider.NEAREST_WARP_MODE == 2 && PlayerWarpsPlugin.getIsEnabled()) {
+        // If not yet sorted (fallback path when opened without precompute), run ONE sole async pass
+        // and do NOT spawn a competing loadPageDataAsync that could clobber isFav=true with isFav=false.
+        boolean willScanAndSort = !hasBeenSorted && configProvider.NEAREST_WARP_MODE == 2 && PlayerWarpsPlugin.getIsEnabled();
+        if (willScanAndSort) {
             List<FoundShopItemModel> copyForSort = new ArrayList<>(foundShops);
-            scanAndSortAsync(copyForSort);
+            scanAndSortAsync(copyForSort, taskRenderId, inventory);
         }
 
+        List<FoundShopItemModel> pageItemsSafeCopy = sliceCurrentPage(foundShops);
+        int startIndex = MAX_ITEMS_PER_PAGE * page;
+        renderItems(pageItemsSafeCopy, startIndex, true);
+
+        if (!willScanAndSort) {
+            boolean anyUncached = false;
+            for (FoundShopItemModel shop : pageItemsSafeCopy) {
+                if (!menuDataCache.containsKey(shop)) {
+                    anyUncached = true;
+                    break;
+                }
+            }
+            if (anyUncached) {
+                loadPageDataAsync(pageItemsSafeCopy, startIndex, taskRenderId);
+            }
+        }
+    }
+
+    private List<FoundShopItemModel> sliceCurrentPage(List<FoundShopItemModel> foundShops) {
         int maxItemsPerPage = MAX_ITEMS_PER_PAGE;
         int startIndex = maxItemsPerPage * page;
         int endIndex = Math.min(startIndex + maxItemsPerPage, foundShops.size());
@@ -426,15 +538,50 @@ public class FoundShopsMenu extends PaginatedMenu {
         }
 
         this.index = Math.max(0, endIndex - 1);
-
-        List<FoundShopItemModel> pageItemsSafeCopy = new ArrayList<>(foundShops.subList(startIndex, endIndex));
-
-        renderItems(pageItemsSafeCopy, startIndex, true);
-        loadPageDataAsync(pageItemsSafeCopy, startIndex, taskRenderId);
+        return new ArrayList<>(foundShops.subList(startIndex, endIndex));
     }
 
-    private void scanAndSortAsync(List<FoundShopItemModel> shopsToSort) {
+    private void renderCurrentPage(List<FoundShopItemModel> foundShops) {
+        updateNavButtonLabels(foundShops != null ? foundShops.size() : 0);
+        if (foundShops == null || foundShops.isEmpty()) return;
+        List<FoundShopItemModel> pageItems = sliceCurrentPage(foundShops);
+        renderItems(pageItems, MAX_ITEMS_PER_PAGE * page, false);
+    }
+
+    private void sortShopsByFavourites(List<FoundShopItemModel> shops) {
+        shops.sort((s1, s2) -> {
+            CachedShopData c1 = menuDataCache.get(s1);
+            CachedShopData c2 = menuDataCache.get(s2);
+
+            boolean f1 = (c1 != null && c1.isFav);
+            boolean f2 = (c2 != null && c2.isFav);
+
+            // 1. Favorites always go first
+            int favComp = Boolean.compare(f2, f1);
+            if (favComp != 0) return favComp;
+
+            // 2. Preserve the grouped item order + 10-minute stable shuffle (or price DESC for /wts)
+            Integer o1 = initialOrder.get(s1);
+            Integer o2 = initialOrder.get(s2);
+            if (o1 != null && o2 != null) {
+                int orderComp = Integer.compare(o1, o2);
+                if (orderComp != 0) return orderComp;
+            }
+
+            if (!isBuying) {
+                int priceComp = Double.compare(s2.getShopPrice(), s1.getShopPrice());
+                if (priceComp != 0) return priceComp;
+            }
+
+            int w1 = getStableRandomWeight(s1, playerRandomSeed);
+            int w2 = getStableRandomWeight(s2, playerRandomSeed);
+            return Integer.compare(w1, w2);
+        });
+    }
+
+    private void scanAndSortAsync(List<FoundShopItemModel> shopsToSort, int renderId, org.bukkit.inventory.Inventory targetInv) {
         Player viewer = playerMenuUtility.getOwner();
+        if (viewer == null) return;
 
         loadingTask = Bukkit.getScheduler().runTaskAsynchronously(FindItemAddOn.getInstance(), () -> {
             boolean cacheUpdated = false;
@@ -442,18 +589,14 @@ public class FoundShopsMenu extends PaginatedMenu {
             for (FoundShopItemModel shop : shopsToSort) {
                 CachedShopData cached = menuDataCache.get(shop);
 
-                boolean needsCheck = (cached == null);
-                if (!needsCheck && cached.timestamp == 0L && !cached.isFav && configProvider.NEAREST_WARP_MODE == 2) {
-                    needsCheck = true;
-                }
+                boolean needsCheck = (cached == null) || (cached.timestamp == 0L);
 
                 if (needsCheck) {
-                    String nearestWarpName = (cached != null) ? cached.nearestWarp : getNearestWarpInfo(shop);
+                    String nearestWarpName = (cached != null && isValidWarpName(cached.nearestWarp, configProvider))
+                            ? cached.nearestWarp : getNearestWarpInfo(shop);
                     boolean isFav = false;
 
-                    if (nearestWarpName != null
-                            && !nearestWarpName.equals(configProvider.NO_WARP_NEAR_SHOP_ERROR_MSG)
-                            && !nearestWarpName.equals(configProvider.NO_WG_REGION_NEAR_SHOP_ERROR_MSG)) {
+                    if (isValidWarpName(nearestWarpName, configProvider)) {
                         isFav = fetchIsFavouriteSafe(viewer, nearestWarpName);
                     }
 
@@ -466,41 +609,14 @@ public class FoundShopsMenu extends PaginatedMenu {
             }
 
             if (cacheUpdated || !hasBeenSorted) {
-                shopsToSort.sort((s1, s2) -> {
-                    CachedShopData c1 = menuDataCache.get(s1);
-                    CachedShopData c2 = menuDataCache.get(s2);
-
-                    boolean f1 = (c1 != null && c1.isFav);
-                    boolean f2 = (c2 != null && c2.isFav);
-
-                    // 1. Favorites always go first
-                    int favComp = Boolean.compare(f2, f1);
-                    if (favComp != 0) return favComp;
-
-                    // 2. Preserve the grouped item order + 10-minute stable shuffle (or price DESC for /wts)
-                    Integer o1 = initialOrder.get(s1);
-                    Integer o2 = initialOrder.get(s2);
-                    if (o1 != null && o2 != null) {
-                        int orderComp = Integer.compare(o1, o2);
-                        if (orderComp != 0) return orderComp;
-                    }
-
-                    if (!isBuying) {
-                        int priceComp = Double.compare(s2.getShopPrice(), s1.getShopPrice());
-                        if (priceComp != 0) return priceComp;
-                    }
-
-                    int w1 = getStableRandomWeight(s1, playerRandomSeed);
-                    int w2 = getStableRandomWeight(s2, playerRandomSeed);
-                    return Integer.compare(w1, w2);
-                });
-
+                sortShopsByFavourites(shopsToSort);
                 hasBeenSorted = true;
 
                 Bukkit.getScheduler().runTask(FindItemAddOn.getInstance(), () -> {
-                    if (viewer.getOpenInventory().getTopInventory().equals(inventory)) {
+                    if (currentRenderId == renderId && viewer.isOnline()
+                            && viewer.getOpenInventory().getTopInventory().equals(targetInv)) {
                         playerMenuUtility.setPlayerShopSearchResult(shopsToSort);
-                        setMenuItems(shopsToSort);
+                        renderCurrentPage(shopsToSort);
                     }
                 });
             }
@@ -508,21 +624,29 @@ public class FoundShopsMenu extends PaginatedMenu {
     }
 
     private void loadPageDataAsync(List<FoundShopItemModel> pageItems, int startIndex, int renderId) {
+        Player viewer = playerMenuUtility.getOwner();
+        if (viewer == null) return;
+        boolean checkFav = configProvider.NEAREST_WARP_MODE == 2 && PlayerWarpsPlugin.getIsEnabled();
         Bukkit.getScheduler().runTaskAsynchronously(FindItemAddOn.getInstance(), () -> {
             boolean updateNeeded = false;
+            long now = System.currentTimeMillis();
             for (FoundShopItemModel shop : pageItems) {
                 if (!menuDataCache.containsKey(shop)) {
                     String warp = getNearestWarpInfo(shop);
+                    boolean isFav = checkFav && isValidWarpName(warp, configProvider)
+                            && fetchIsFavouriteSafe(viewer, warp);
                     String owner = resolveOwnerName(shop.getShopOwner());
-                    // IMPORTANT: Use 0L timestamp to indicate "Placeholder / Untrusted"
-                    menuDataCache.put(shop, new CachedShopData(warp, false, owner, 0L));
-                    updateNeeded = true;
+                    // putIfAbsent ensures this can NEVER overwrite an authoritative cache entry
+                    if (menuDataCache.putIfAbsent(shop, new CachedShopData(warp, isFav, owner, now)) == null) {
+                        updateNeeded = true;
+                    }
                 }
             }
 
             if (updateNeeded) {
                 Bukkit.getScheduler().runTask(FindItemAddOn.getInstance(), () -> {
-                    if (currentRenderId == renderId && playerMenuUtility.getOwner().getOpenInventory().getTopInventory() == inventory) {
+                    if (currentRenderId == renderId && viewer.isOnline()
+                            && viewer.getOpenInventory().getTopInventory() == inventory) {
                         renderItems(pageItems, startIndex, false);
                     }
                 });

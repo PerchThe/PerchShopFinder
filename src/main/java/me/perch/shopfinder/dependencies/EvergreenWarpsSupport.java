@@ -30,36 +30,43 @@ public final class EvergreenWarpsSupport {
     private static Method mGetWarpsByOwner;
     private static Method mTeleportByName;
 
-    private static Class<?> warpCls;
+    private static volatile Class<?> warpCls;
     private static Method wName, wOwnerUuid, wWorld, wX, wY, wZ, wLocked, wWhitelistEnabled, wVisits, wAvgRating, wRatingCount;
     private static Method wIsBanned, wIsWhitelisted, wIsFavouritedBy;
 
     private EvergreenWarpsSupport() {}
 
-    public static void setup() {
+    public static synchronized void setup() {
         Plugin ew = Bukkit.getPluginManager().getPlugin("EvergreenWarps");
         if (ew == null || !ew.isEnabled()) {
             enabled = false;
             hookedPlugin = null;
             warpManager = null;
+            warpCls = null;
             return;
         }
         try {
             Object mgr = ew.getClass().getMethod("getWarpManager").invoke(ew);
             if (mgr == null) return;
-            warpManager = mgr;
-            hookedPlugin = ew;
-            warpCls = null;
             Class<?> cls = mgr.getClass();
-            mGetAllWarps = cls.getMethod("getAllWarps");
-            mGetWarp = cls.getMethod("getWarp", String.class);
-            mGetWarpsByOwner = cls.getMethod("getWarpsByOwner", UUID.class);
-            mTeleportByName = cls.getMethod("teleportPlayer", Player.class, String.class);
+            Method getAll = cls.getMethod("getAllWarps");
+            Method getWarp = cls.getMethod("getWarp", String.class);
+            Method getByOwner = cls.getMethod("getWarpsByOwner", UUID.class);
+            Method tpByName = cls.getMethod("teleportPlayer", Player.class, String.class);
+
+            warpManager = mgr;
+            mGetAllWarps = getAll;
+            mGetWarp = getWarp;
+            mGetWarpsByOwner = getByOwner;
+            mTeleportByName = tpByName;
+            warpCls = null;
+            hookedPlugin = ew;
             enabled = true;
             Logger.logInfo("Found EvergreenWarps (native warp backend enabled)");
         } catch (Throwable t) {
             enabled = false;
             hookedPlugin = null;
+            warpCls = null;
             Logger.logError("Failed hooking EvergreenWarps: " + t.getMessage());
         }
     }
@@ -79,21 +86,25 @@ public final class EvergreenWarpsSupport {
 
     private static void ensureWarpMethods(Class<?> cls) throws NoSuchMethodException {
         if (warpCls == cls) return;
-        warpCls = cls;
-        wName = cls.getMethod("getName");
-        wOwnerUuid = cls.getMethod("getOwnerUuid");
-        wWorld = cls.getMethod("getWorld");
-        wX = cls.getMethod("getX");
-        wY = cls.getMethod("getY");
-        wZ = cls.getMethod("getZ");
-        wLocked = cls.getMethod("isLocked");
-        wWhitelistEnabled = cls.getMethod("isWhitelistEnabled");
-        wVisits = cls.getMethod("getVisits");
-        wAvgRating = cls.getMethod("getAverageRating");
-        wRatingCount = cls.getMethod("getRatingCount");
-        wIsBanned = cls.getMethod("isBanned", UUID.class);
-        wIsWhitelisted = cls.getMethod("isWhitelisted", UUID.class);
-        wIsFavouritedBy = cls.getMethod("isFavouritedBy", UUID.class);
+        synchronized (EvergreenWarpsSupport.class) {
+            if (warpCls == cls) return;
+            wName = cls.getMethod("getName");
+            wOwnerUuid = cls.getMethod("getOwnerUuid");
+            wWorld = cls.getMethod("getWorld");
+            wX = cls.getMethod("getX");
+            wY = cls.getMethod("getY");
+            wZ = cls.getMethod("getZ");
+            wLocked = cls.getMethod("isLocked");
+            wWhitelistEnabled = cls.getMethod("isWhitelistEnabled");
+            wVisits = cls.getMethod("getVisits");
+            wAvgRating = cls.getMethod("getAverageRating");
+            wRatingCount = cls.getMethod("getRatingCount");
+            wIsBanned = cls.getMethod("isBanned", UUID.class);
+            wIsWhitelisted = cls.getMethod("isWhitelisted", UUID.class);
+            wIsFavouritedBy = cls.getMethod("isFavouritedBy", UUID.class);
+            // Publish volatile class reference LAST so no thread observes null/stale Method fields
+            warpCls = cls;
+        }
     }
 
     public static String findNearestWarpName(Location shopLocation, Player player, UUID shopOwner) {
