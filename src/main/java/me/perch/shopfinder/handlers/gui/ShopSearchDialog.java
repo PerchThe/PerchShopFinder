@@ -134,6 +134,8 @@ public final class ShopSearchDialog {
                 }, opts))
                 .build());
 
+        buttons.sort(java.util.Comparator.comparingInt((ActionButton b) -> pixelWidth(b.label())).reversed());
+
         ActionButton closeBtn = ActionButton.builder(color("&#ffb3b3Close"))
                 .tooltip(color("&#7db597Click here &fto close."))
                 .width(120)
@@ -168,6 +170,22 @@ public final class ShopSearchDialog {
             stack.setItemMeta(meta);
         }
         return stack;
+    }
+
+    private static int pixelWidth(Component component) {
+        if (component == null) return 0;
+        String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
+        int w = 0;
+        for (int i = 0; i < plain.length(); i++) {
+            w += switch (plain.charAt(i)) {
+                case 'i', '!', '.', ',', ':', ';', '|' -> 2;
+                case '\'', 'l', '`' -> 3;
+                case 'I', 't', ' ', '[', ']' -> 4;
+                case '"', '*', '(', ')', '{', '}', '<', '>', 'f', 'k' -> 5;
+                default -> 6;
+            };
+        }
+        return w;
     }
 
     private static Component color(String raw) {
